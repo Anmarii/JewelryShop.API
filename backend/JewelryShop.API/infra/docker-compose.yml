@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: jewelry_postgres
+    environment:
+      POSTGRES_USER: jewelry_user
+      POSTGRES_PASSWORD: jewelry_pass
+      POSTGRES_DB: jewelry_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
+    name: jewelry_pgdata
