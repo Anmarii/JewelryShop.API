@@ -1,4 +1,4 @@
-﻿namespace JewelryShop.API.Application.DTOs;
+﻿namespace JewelryShop.API.Application.DTOs.Products;
 
 public class ProductDetailsResponse
 {

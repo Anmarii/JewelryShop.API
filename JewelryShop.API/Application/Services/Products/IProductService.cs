@@ -1,12 +1,24 @@
-﻿using JewelryShop.API.Application.DTOs;
+﻿using JewelryShop.API.Application.DTOs.Common;
+using JewelryShop.API.Application.DTOs.Products;
 
-namespace JewelryShop.API.Application.Services.Products
+namespace JewelryShop.API.Application.Services.Products;
+
+public interface IProductService
 {
-    public interface IProductService
-    {
-        Guid CreateProduct(CreateProductRequest request);
-        List<ProductListItemResponse> GetProducts();
-        ProductDetailsResponse? GetProductBySlug(string slug);
-        ProductDetailsResponse? UpdateProduct(Guid id, UpdateProductRequest request);
-    }
+    
+
+    Task<PagedResponse<ProductListItemResponse>> GetProductsAsync(int page, int pageSize);
+
+    Task<ProductDetailsResponse?> GetProductBySlugAsync(string slug);
+
+    Task<ProductDetailsResponse?> UpdateProductAsync(Guid id, UpdateProductRequest request);
+
+    Task<CreateProductResponse> CreateProductAsync(CreateProductRequest request);
+
+    Task<ProductVariantResponse?> CreateVariantAsync(Guid productId, CreateProductVariantRequest request);
+    Task<ProductVariantResponse?> UpdateVariantAsync(Guid variantId, UpdateProductVariantRequest request);
+    Task<ProductVariantResponse?> UpdateInventoryAsync(Guid variantId, UpdateInventoryRequest request);
+
+
 }
+

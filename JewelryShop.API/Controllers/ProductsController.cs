@@ -1,4 +1,5 @@
-﻿using JewelryShop.API.Application.DTOs;
+﻿using JewelryShop.API.Application.DTOs.Common;
+using JewelryShop.API.Application.DTOs.Products;
 using JewelryShop.API.Application.Services.Products;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,42 +15,58 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
-    public IActionResult Create([FromBody] CreateProductRequest request)
+    public async Task<IActionResult> Create([FromBody] CreateProductRequest request)
     {
-        var productId = _productService.CreateProduct(request);
-        return CreatedAtAction(nameof(Create), new { id = productId }, null);
+        var created = await _productService.CreateProductAsync(request);
+
+        return CreatedAtAction(
+            nameof(GetBySlug),
+            new { slug = created.Slug },
+            created
+        );
     }
+
     [HttpGet("{slug}")]
-    public ActionResult<ProductDetailsResponse> GetBySlug(string slug)
+    public async Task<ActionResult<ProductDetailsResponse>> GetBySlug(string slug)
     {
-        var product = _productService.GetProductBySlug(slug);
+        var product = await _productService.GetProductBySlugAsync(slug);
 
         if (product is null)
             return NotFound();
 
         return Ok(product);
     }
+
     [HttpPut("{id:guid}")]
-    public ActionResult<ProductDetailsResponse> Update(Guid id, [FromBody] UpdateProductRequest request)
+    public async Task<ActionResult<ProductDetailsResponse>> Update(Guid id, [FromBody] UpdateProductRequest request)
     {
-        try
-        {
-            var updated = _productService.UpdateProduct(id, request);
+      
+            var updated = await _productService.UpdateProductAsync(id, request);
+
             if (updated is null)
                 return NotFound();
 
             return Ok(updated);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
     }
-    [HttpGet]
-    public ActionResult<List<ProductListItemResponse>> GetAll()
-    {
-        var products = _productService.GetProducts();
-        return Ok(products);
-    }
-}
 
+    [HttpGet]
+    public async Task<ActionResult<PagedResponse<ProductListItemResponse>>> GetProducts(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 12)
+    {
+        var result = await _productService.GetProductsAsync(page, pageSize);
+        return Ok(result);
+    }
+
+    [HttpPost("{productId:guid}/variants")]
+    public async Task<ActionResult<ProductVariantResponse>> CreateVariant(Guid productId, [FromBody] CreateProductVariantRequest request)
+    {
+        var created = await _productService.CreateVariantAsync(productId, request);
+
+        if (created is null)
+            return NotFound(new { message = "Product not found." });
+
+        return Ok(created);
+    }
+
+}

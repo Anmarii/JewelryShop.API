@@ -1,9 +1,12 @@
-﻿using JewelryShop.API.Application.DTOs;
+﻿using JewelryShop.API.Application.DTOs.Common;
+using JewelryShop.API.Application.DTOs.Products;
 using JewelryShop.API.Application.Services.Products;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using JewelryShop.API.Utils;
 using Microsoft.EntityFrameworkCore;
+
+namespace JewelryShop.API.Application.Services.Products;
 
 public class ProductService : IProductService
 {
@@ -13,12 +16,25 @@ public class ProductService : IProductService
     {
         _db = db;
     }
-    public List<ProductListItemResponse> GetProducts()
+
+    // =========================
+    // LISTA PRODUKTÓW – PAGINACJA
+    // =========================
+    public async Task<PagedResponse<ProductListItemResponse>> GetProductsAsync(int page, int pageSize)
     {
-        // Najprościej na start: bierzemy "pierwszy" wariant jako domyślny
-        // (później dodamy DefaultVariantId albo flagę IsDefault)
-        var products = _db.Products
-            .AsNoTracking()
+        if (page < 1) page = 1;
+        if (pageSize < 1) pageSize = 12;
+        if (pageSize > 50) pageSize = 50;
+
+        var baseQuery = _db.Products.AsNoTracking();
+
+        var totalItems = await baseQuery.CountAsync();
+
+        var items = await baseQuery
+            .OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(p => new ProductListItemResponse
             {
                 Id = p.Id,
@@ -26,35 +42,47 @@ public class ProductService : IProductService
                 Slug = p.Slug,
                 Description = p.Description,
 
-                Price = p.Variants
-                    .OrderBy(v => v.CreatedAt)
-                    .Select(v => v.Price)
-                    .FirstOrDefault(),
+                VariantsCount = p.Variants.Count(),
+                HasVariants = p.Variants.Count() > 1,
 
-                Quantity = p.Variants
-                    .OrderBy(v => v.CreatedAt)
-                    .Select(v => v.Inventory.Quantity)
-                    .FirstOrDefault(),
+                MinPrice = p.Variants.Any()
+        ? p.Variants.Min(v => v.Price)
+        : 0m,
+
+                MaxPrice = p.Variants.Any()
+        ? p.Variants.Max(v => v.Price)
+        : 0m,
+
+                TotalQuantity = p.Variants
+        .Select(v => v.Inventory != null ? v.Inventory.Quantity : 0)
+        .Sum(),
 
                 MainImageUrl = p.Images
-                    .OrderBy(i => i.SortOrder)
-                    .Where(i => i.IsMain)
-                    .Select(i => i.Url)
-                    .FirstOrDefault()
+        .OrderByDescending(i => i.IsMain)
+        .ThenBy(i => i.SortOrder)
+        .Select(i => i.Url)
+        .FirstOrDefault()
             })
-            .OrderByDescending(p => p.Id) // MVP
-            .ToList();
+            .ToListAsync();
 
-        return products;
+        return new PagedResponse<ProductListItemResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalItems = totalItems
+        };
     }
-    public Guid CreateProduct(CreateProductRequest request)
+
+
+    // =========================
+    // CREATE PRODUCT
+    // =========================
+    public async Task<CreateProductResponse> CreateProductAsync(CreateProductRequest request)
     {
-        using var transaction = _db.Database.BeginTransaction();
+        await using var transaction = await _db.Database.BeginTransactionAsync();
 
-        var slug = GenerateUniqueSlug(request.Name); 
-
-        // (opcjonalnie później) sprawdzanie unikalności slug
-        // teraz MVP – zakładamy unikalność
+        var slug = await GenerateUniqueSlugAsync(request.Name);
 
         var product = new Product
         {
@@ -81,101 +109,49 @@ public class ProductService : IProductService
         _db.ProductVariants.Add(variant);
         _db.InventoryItems.Add(inventory);
 
-        _db.SaveChanges();
-        transaction.Commit();
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
-        return product.Id;
-    }
-    private string GenerateUniqueSlug(string name)
-    {
-        var baseSlug = SlugGenerator.Generate(name);
-        var slug = baseSlug;
-        var counter = 2;
-
-        // UWAGA: AsNoTracking dla wydajności
-        while (_db.Products.AsNoTracking().Any(p => p.Slug == slug))
+        return new CreateProductResponse
         {
-            slug = $"{baseSlug}-{counter}";
-            counter++;
-        }
-
-        return slug;
+            Id = product.Id,
+            Slug = product.Slug
+        };
     }
-    public ProductDetailsResponse? GetProductBySlug(string slug)
+
+
+    // =========================
+    // GET PRODUCT BY SLUG
+    // =========================
+    public async Task<ProductDetailsResponse?> GetProductBySlugAsync(string slug)
     {
         if (string.IsNullOrWhiteSpace(slug))
             return null;
 
-        // Ładujemy to, co potrzebne na kartę produktu
-        var product = _db.Products
+        var product = await _db.Products
             .AsNoTracking()
             .Include(p => p.Images)
             .Include(p => p.Variants)
                 .ThenInclude(v => v.Inventory)
-            .FirstOrDefault(p => p.Slug == slug);
+            .FirstOrDefaultAsync(p => p.Slug == slug);
 
         if (product is null)
             return null;
 
-        // Wybór „domyślnego” wariantu (MVP):
-        // jeśli masz jakąś flagę default - użyj jej,
-        // a na teraz bierzemy pierwszy po Id.
-        var defaultVariant = product.Variants
-            .OrderBy(v => v.Id)
-            .FirstOrDefault();
-
-        var mainImageUrl = product.Images
-            .Where(i => i.IsMain)
-            .OrderBy(i => i.SortOrder)
-            .Select(i => i.Url)
-            .FirstOrDefault();
-
-        var allImages = product.Images
-            .OrderBy(i => i.SortOrder)
-            .Select(i => i.Url)
-            .ToList();
-
-        var variants = product.Variants
-            .OrderBy(v => v.Id)
-            .Select(v => new ProductVariantResponse
-            {
-                Id = v.Id,
-                Sku = v.Sku,
-                Price = v.Price,
-                Size = v.Size,
-                Material = v.Material,
-                Color = v.Color,
-                Quantity = v.Inventory != null ? v.Inventory.Quantity : 0
-            })
-            .ToList();
-
-        return new ProductDetailsResponse
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Slug = product.Slug,
-            Description = product.Description,
-            IsActive = product.IsActive,
-
-            MainImageUrl = mainImageUrl,
-            ImageUrls = allImages,
-
-            Variants = variants,
-
-            Price = defaultVariant?.Price ?? 0m,
-            Quantity = defaultVariant?.Inventory?.Quantity ?? 0
-        };
+        return MapToDetailsResponse(product);
     }
-    public ProductDetailsResponse? UpdateProduct(Guid id, UpdateProductRequest request)
-    {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            throw new ArgumentException("Name is required.");
 
-        var product = _db.Products
+    // =========================
+    // UPDATE PRODUCT
+    // =========================
+    public async Task<ProductDetailsResponse?> UpdateProductAsync(Guid id, UpdateProductRequest request)
+    { 
+
+        var product = await _db.Products
             .Include(p => p.Images)
             .Include(p => p.Variants)
                 .ThenInclude(v => v.Inventory)
-            .FirstOrDefault(p => p.Id == id);
+            .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product is null)
             return null;
@@ -190,13 +166,166 @@ public class ProductService : IProductService
 
         if (nameChanged)
         {
-            // ZASADA 4B: zawsze regenerujemy slug po zmianie nazwy
-            product.Slug = GenerateUniqueSlug(product.Name);
+            product.Slug = await GenerateUniqueSlugAsync(product.Name);
         }
 
-        _db.SaveChanges();
+        await _db.SaveChangesAsync();
 
-        // Skorzystaj z tej samej mapy co w GetBySlug, żeby response był spójny
+        return MapToDetailsResponse(product);
+    }
+
+    public async Task<ProductVariantResponse?> CreateVariantAsync(Guid productId, CreateProductVariantRequest request)
+    {
+        // produkt musi istnieć
+        var productExists = await _db.Products.AsNoTracking().AnyAsync(p => p.Id == productId);
+        if (!productExists)
+            return null;
+
+        var variant = new ProductVariant
+        {
+            ProductId = productId,
+            Price = request.Price,
+            Sku = string.IsNullOrWhiteSpace(request.Sku) ? Guid.NewGuid().ToString() : request.Sku.Trim(),
+            Size = request.Size,
+            Material = request.Material,
+            Color = request.Color,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        var inventory = new InventoryItem
+        {
+            ProductVariant = variant,
+            Quantity = request.Quantity,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.ProductVariants.Add(variant);
+        _db.InventoryItems.Add(inventory);
+
+        await _db.SaveChangesAsync();
+
+        return new ProductVariantResponse
+        {
+            Id = variant.Id,
+            Sku = variant.Sku,
+            Price = variant.Price,
+            Size = variant.Size,
+            Material = variant.Material,
+            Color = variant.Color,
+            Quantity = inventory.Quantity
+        };
+    }
+
+    public async Task<ProductVariantResponse?> UpdateVariantAsync(Guid variantId, UpdateProductVariantRequest request)
+    {
+        var variant = await _db.ProductVariants
+            .Include(v => v.Inventory)
+            .FirstOrDefaultAsync(v => v.Id == variantId);
+
+        if (variant is null)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(request.Sku))
+            variant.Sku = request.Sku.Trim();
+
+        variant.Price = request.Price;
+        variant.Size = request.Size;
+        variant.Material = request.Material;
+        variant.Color = request.Color;
+        variant.UpdatedAt = DateTime.UtcNow;
+
+        // zabezpieczenie jeśli kiedyś inventory było null
+        if (variant.Inventory is null)
+        {
+            variant.Inventory = new InventoryItem
+            {
+                ProductVariantId = variant.Id,
+                Quantity = 0,
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.InventoryItems.Add(variant.Inventory);
+        }
+
+        await _db.SaveChangesAsync();
+
+        return new ProductVariantResponse
+        {
+            Id = variant.Id,
+            Sku = variant.Sku,
+            Price = variant.Price,
+            Size = variant.Size,
+            Material = variant.Material,
+            Color = variant.Color,
+            Quantity = variant.Inventory.Quantity
+        };
+    }
+
+    public async Task<ProductVariantResponse?> UpdateInventoryAsync(Guid variantId, UpdateInventoryRequest request)
+    {
+        var variant = await _db.ProductVariants
+            .Include(v => v.Inventory)
+            .FirstOrDefaultAsync(v => v.Id == variantId);
+
+        if (variant is null)
+            return null;
+
+        if (variant.Inventory is null)
+        {
+            variant.Inventory = new InventoryItem
+            {
+                ProductVariantId = variant.Id,
+                Quantity = request.Quantity,
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.InventoryItems.Add(variant.Inventory);
+        }
+        else
+        {
+            variant.Inventory.Quantity = request.Quantity;
+            variant.Inventory.UpdatedAt = DateTime.UtcNow;
+        }
+
+        variant.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+
+        return new ProductVariantResponse
+        {
+            Id = variant.Id,
+            Sku = variant.Sku,
+            Price = variant.Price,
+            Size = variant.Size,
+            Material = variant.Material,
+            Color = variant.Color,
+            Quantity = variant.Inventory.Quantity
+        };
+    }
+
+
+    // =========================
+    // HELPERS
+    // =========================
+    private async Task<string> GenerateUniqueSlugAsync(string name)
+    {
+        var baseSlug = SlugGenerator.Generate(name);
+        var slug = baseSlug;
+        var counter = 2;
+
+        while (await _db.Products.AsNoTracking().AnyAsync(p => p.Slug == slug))
+        {
+            slug = $"{baseSlug}-{counter}";
+            counter++;
+        }
+
+        return slug;
+    }
+
+    private static ProductDetailsResponse MapToDetailsResponse(Product product)
+    {
+        var defaultVariant = product.Variants
+            .OrderBy(v => v.Id)
+            .FirstOrDefault();
+
         return new ProductDetailsResponse
         {
             Id = product.Id,
@@ -204,15 +333,18 @@ public class ProductService : IProductService
             Slug = product.Slug,
             Description = product.Description,
             IsActive = product.IsActive,
+
             MainImageUrl = product.Images
-                .Where(i => i.IsMain)
-                .OrderBy(i => i.SortOrder)
+                .OrderByDescending(i => i.IsMain)
+                .ThenBy(i => i.SortOrder)
                 .Select(i => i.Url)
                 .FirstOrDefault(),
+
             ImageUrls = product.Images
                 .OrderBy(i => i.SortOrder)
                 .Select(i => i.Url)
                 .ToList(),
+
             Variants = product.Variants
                 .OrderBy(v => v.Id)
                 .Select(v => new ProductVariantResponse
@@ -226,9 +358,9 @@ public class ProductService : IProductService
                     Quantity = v.Inventory != null ? v.Inventory.Quantity : 0
                 })
                 .ToList(),
-            Price = product.Variants.OrderBy(v => v.Id).FirstOrDefault()?.Price ?? 0m,
-            Quantity = product.Variants.OrderBy(v => v.Id).FirstOrDefault()?.Inventory?.Quantity ?? 0
+
+            Price = defaultVariant?.Price ?? 0m,
+            Quantity = defaultVariant?.Inventory?.Quantity ?? 0
         };
     }
 }
-
