@@ -7,9 +7,14 @@
         public required int PageSize { get; init; }
         public required int TotalItems { get; init; }
 
-        public int TotalPages => PageSize <= 0 ? 0 : (int)Math.Ceiling((double)TotalItems / PageSize);
-        public bool HasNext => TotalPages > 0 && Page < TotalPages;
-        public bool HasPrevious => Page > 1;
+        public int TotalPages =>
+        (int)Math.Ceiling((double)TotalItems / PageSize);
+
+        public bool HasNext =>
+            Page < TotalPages;
+
+        public bool HasPrevious =>
+            Page > 1;
     }
 }
 

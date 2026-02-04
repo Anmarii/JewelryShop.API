@@ -84,7 +84,17 @@ export default function Home() {
       <div style={{ opacity: 0.75, marginBottom: 18 }}>
         Lista produktów z paginacją i przejściem do szczegółów po slug.
       </div>
-
+ <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
+        <Link href="/cart" style={{ textDecoration: "none", color: "#0b5" }}>
+          Przejdź do koszyka →
+        </Link>
+        <Link href="/admin/products" style={{ textDecoration: "none", color: "#05b" }}>
+          Admin: produkty →
+        </Link>
+        <Link href="/admin/variants" style={{ textDecoration: "none", color: "#05b" }}>
+          Admin: warianty →
+        </Link>
+      </div>
       <div style={{ margin: "12px 0 20px", padding: 12, border: "1px solid #ddd", borderRadius: 10 }}>
         <div><b>API:</b> {baseUrl ?? "(brak env)"} </div>
         <div><b>URL:</b> {url ?? "(brak)"} </div>

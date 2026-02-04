@@ -13,6 +13,9 @@ namespace JewelryShop.API.Data
         public DbSet<ProductImage> ProductImages => Set<ProductImage>();
         public DbSet<Cart> Carts => Set<Cart>();
         public DbSet<CartItem> CartItems => Set<CartItem>();
+        public DbSet<Order> Orders => Set<Order>();
+        public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -32,6 +35,25 @@ namespace JewelryShop.API.Data
                 .WithMany()
                 .HasForeignKey(i => i.ProductVariantId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Order>(b =>
+            {
+                b.HasMany(o => o.Items)
+               .WithOne(i => i.Order)
+               .HasForeignKey(i => i.OrderId)
+               .OnDelete(DeleteBehavior.Cascade);
+                b.Property(x => x.TotalAmount).HasColumnType("numeric(18,2)");
+            });
+
+            modelBuilder.Entity<OrderItem>(b =>
+            {
+                b.HasOne(i => i.ProductVariant)
+                .WithMany()
+                .HasForeignKey(i => i.ProductVariantId)
+                .OnDelete(DeleteBehavior.Restrict);
+                b.Property(x => x.UnitPriceSnapshot).HasColumnType("numeric(18,2)");
+                b.Property(x => x.LineTotalSnapshot).HasColumnType("numeric(18,2)");
+            });
         }
 
     }

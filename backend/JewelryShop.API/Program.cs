@@ -1,6 +1,8 @@
 using JewelryShop.API.Application.Services.Carts;
+using JewelryShop.API.Application.Services.Orders;
 using JewelryShop.API.Application.Services.Products;
 using JewelryShop.API.Data;
+using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,6 +19,8 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("DevCors", p =>
