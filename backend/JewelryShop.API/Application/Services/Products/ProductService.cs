@@ -54,7 +54,7 @@ public class ProductService : IProductService
         : 0m,
 
                 TotalQuantity = p.Variants
-        .Select(v => v.Inventory != null ? v.Inventory.Quantity : 0)
+        .Select(v => v.InventoryItem != null ? v.InventoryItem.Quantity : 0)
         .Sum(),
 
                 MainImageUrl = p.Images
@@ -132,7 +132,7 @@ public class ProductService : IProductService
             .AsNoTracking()
             .Include(p => p.Images)
             .Include(p => p.Variants)
-                .ThenInclude(v => v.Inventory)
+                .ThenInclude(v => v.InventoryItem)
             .FirstOrDefaultAsync(p => p.Slug == slug);
 
         if (product is null)
@@ -150,7 +150,7 @@ public class ProductService : IProductService
         var product = await _db.Products
             .Include(p => p.Images)
             .Include(p => p.Variants)
-                .ThenInclude(v => v.Inventory)
+                .ThenInclude(v => v.InventoryItem)
             .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product is null)
@@ -219,7 +219,7 @@ public class ProductService : IProductService
     public async Task<ProductVariantResponse?> UpdateVariantAsync(Guid variantId, UpdateProductVariantRequest request)
     {
         var variant = await _db.ProductVariants
-            .Include(v => v.Inventory)
+            .Include(v => v.InventoryItem)
             .FirstOrDefaultAsync(v => v.Id == variantId);
 
         if (variant is null)
@@ -235,15 +235,15 @@ public class ProductService : IProductService
         variant.UpdatedAt = DateTime.UtcNow;
 
         // zabezpieczenie jeśli kiedyś inventory było null
-        if (variant.Inventory is null)
+        if (variant.InventoryItem is null)
         {
-            variant.Inventory = new InventoryItem
+            variant.InventoryItem = new InventoryItem
             {
                 ProductVariantId = variant.Id,
                 Quantity = 0,
                 CreatedAt = DateTime.UtcNow
             };
-            _db.InventoryItems.Add(variant.Inventory);
+            _db.InventoryItems.Add(variant.InventoryItem);
         }
 
         await _db.SaveChangesAsync();
@@ -256,33 +256,33 @@ public class ProductService : IProductService
             Size = variant.Size,
             Material = variant.Material,
             Color = variant.Color,
-            Quantity = variant.Inventory.Quantity
+            Quantity = variant.InventoryItem.Quantity
         };
     }
 
     public async Task<ProductVariantResponse?> UpdateInventoryAsync(Guid variantId, UpdateInventoryRequest request)
     {
         var variant = await _db.ProductVariants
-            .Include(v => v.Inventory)
+            .Include(v => v.InventoryItem)
             .FirstOrDefaultAsync(v => v.Id == variantId);
 
         if (variant is null)
             return null;
 
-        if (variant.Inventory is null)
+        if (variant.InventoryItem is null)
         {
-            variant.Inventory = new InventoryItem
+            variant.InventoryItem = new InventoryItem
             {
                 ProductVariantId = variant.Id,
                 Quantity = request.Quantity,
                 CreatedAt = DateTime.UtcNow
             };
-            _db.InventoryItems.Add(variant.Inventory);
+            _db.InventoryItems.Add(variant.InventoryItem);
         }
         else
         {
-            variant.Inventory.Quantity = request.Quantity;
-            variant.Inventory.UpdatedAt = DateTime.UtcNow;
+            variant.InventoryItem.Quantity = request.Quantity;
+            variant.InventoryItem.UpdatedAt = DateTime.UtcNow;
         }
 
         variant.UpdatedAt = DateTime.UtcNow;
@@ -297,7 +297,7 @@ public class ProductService : IProductService
             Size = variant.Size,
             Material = variant.Material,
             Color = variant.Color,
-            Quantity = variant.Inventory.Quantity
+            Quantity = variant.InventoryItem.Quantity
         };
     }
 
@@ -355,12 +355,12 @@ public class ProductService : IProductService
                     Size = v.Size,
                     Material = v.Material,
                     Color = v.Color,
-                    Quantity = v.Inventory != null ? v.Inventory.Quantity : 0
+                    Quantity = v.InventoryItem != null ? v.InventoryItem.Quantity : 0
                 })
                 .ToList(),
 
             Price = defaultVariant?.Price ?? 0m,
-            Quantity = defaultVariant?.Inventory?.Quantity ?? 0
+            Quantity = defaultVariant?.InventoryItem?.Quantity ?? 0
         };
     }
 }

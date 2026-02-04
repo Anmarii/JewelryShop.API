@@ -13,6 +13,6 @@
 
         public decimal Price { get; set; }
 
-        public InventoryItem Inventory { get; set; } = null!;
+        public InventoryItem? InventoryItem { get; set; } 
     }
 }
