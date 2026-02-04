@@ -29,16 +29,7 @@ builder.Services.AddCors(options =>
          .AllowAnyMethod()
     );
 });
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("DevCors", policy =>
-    {
-        policy
-            .WithOrigins("http://localhost:3000")
-            .AllowAnyHeader()
-            .AllowAnyMethod();
-    });
-});
+
 var app = builder.Build();
 
 //using (var scope = app.Services.CreateScope())
@@ -57,9 +48,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseAuthorization();
-
 app.UseCors("DevCors");
+
+app.UseAuthorization();
 
 app.MapControllers();
 

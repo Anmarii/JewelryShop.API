@@ -172,14 +172,15 @@ public class CartService : ICartService
     private async Task<Cart?> LoadCartForRead(Guid cartId)
     {
         return await _db.Carts
-            .AsNoTracking()
-            .Include(c => c.Items)
-                .ThenInclude(i => i.ProductVariant)
-                    .ThenInclude(v => v.Product)
-            .Include(c => c.Items)
-                .ThenInclude(i => i.ProductVariant)
-                    .ThenInclude(v => v.InventoryItem)
-            .FirstOrDefaultAsync(c => c.Id == cartId);
+        .AsNoTracking()
+        .Include(c => c.Items)
+            .ThenInclude(i => i.ProductVariant)
+                .ThenInclude(v => v.Product)
+                    .ThenInclude(p => p.Images)
+        .Include(c => c.Items)
+            .ThenInclude(i => i.ProductVariant)
+                .ThenInclude(v => v.InventoryItem)
+        .FirstOrDefaultAsync(c => c.Id == cartId);
     }
 
     private async Task<ProductVariant?> LoadVariantForCartRules(Guid variantId)
@@ -230,28 +231,45 @@ public class CartService : ICartService
     {
         // LIVE PRICE: bierzemy z ProductVariant.Price
         var items = cart.Items
-            .OrderBy(i => i.CreatedAt)
-            .Select(i =>
-            {
-                var price = i.ProductVariant?.Price ?? 0m;
+         .OrderBy(i => i.CreatedAt)
+         .Select(i =>
+         {
+             var v = i.ProductVariant ?? throw new InvalidOperationException("Cart item has no ProductVariant loaded.");
+             var p = v.Product ?? throw new InvalidOperationException("ProductVariant has no Product loaded.");
 
-                return new CartItemResponse
-                {
-                    ProductVariantId = i.ProductVariantId,
-                    Sku = i.ProductVariant?.Sku,
-                    Quantity = i.Quantity,
-                    UnitPrice = price,
-                    LineTotal = price * i.Quantity
-                };
-            })
-            .ToList();
+             var price = v.Price;
+             var available = v.InventoryItem?.Quantity ?? 0;
+
+             // jeśli masz galerie obrazków:
+             var mainImageUrl = p.Images?.OrderBy(img => img.SortOrder)
+                                       .FirstOrDefault(img => img.IsMain)?.Url
+                               ?? p.Images?.OrderBy(img => img.SortOrder)
+                                          .FirstOrDefault()?.Url;
+
+             return new CartItemResponse
+             {
+                 ProductVariantId = v.Id,
+                 ProductName = p.Name,
+                 ProductSlug = p.Slug,
+                 MainImageUrl = mainImageUrl,
+
+                 SkuSnapshot = v.Sku ?? "",
+                 Quantity = i.Quantity,
+                 AvailableQuantity = available,
+                 IsActive = p.IsActive,
+
+                 UnitPriceSnapshot = price,
+                 LineTotalSnapshot = price * i.Quantity
+             };
+         })
+         .ToList();
 
         return new CartResponse
         {
             Id = cart.Id,
             Items = items,
-            Total = items.Sum(i => i.LineTotal),
-            TotalQuantity = items.Sum(i => i.Quantity)
+            Total = items.Sum(x => x.LineTotalSnapshot),
+            TotalQuantity = items.Sum(x => x.Quantity)
         };
     }
 }

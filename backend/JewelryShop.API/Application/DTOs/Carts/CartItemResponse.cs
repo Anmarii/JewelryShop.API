@@ -1,10 +1,18 @@
-﻿namespace JewelryShop.API.Application.DTOs.Carts;
-
-public class CartItemResponse
+﻿public class CartItemResponse
 {
     public Guid ProductVariantId { get; set; }
-    public string? Sku { get; set; }
+
+    public string ProductName { get; set; } = null!;
+    public string ProductSlug { get; set; } = null!;
+    public string? MainImageUrl { get; set; }
+
+    public string SkuSnapshot { get; set; } = null!;
+
     public int Quantity { get; set; }
-    public decimal UnitPrice { get; set; }   // LIVE
-    public decimal LineTotal { get; set; }
+    public int AvailableQuantity { get; set; }
+    public bool IsActive { get; set; }
+
+    public decimal UnitPriceSnapshot { get; set; }
+    public decimal LineTotalSnapshot { get; set; }
 }
+
