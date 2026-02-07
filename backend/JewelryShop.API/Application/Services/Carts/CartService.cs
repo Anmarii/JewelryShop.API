@@ -49,9 +49,7 @@ public class CartService : ICartService
         if (request.Quantity < 1)
             throw new InvalidQuantityException("Quantity must be at least 1.");
 
-        var cart = await _db.Carts
-            .Include(c => c.Items)
-            .FirstOrDefaultAsync(c => c.Id == cartId);
+        var cart = await LoadCartForWrite(cartId);
 
         if (cart is null)
             throw new CartNotFoundException(cartId);
@@ -70,6 +68,7 @@ public class CartService : ICartService
             cart.Items.Add(new CartItem
             {
                 ProductVariantId = request.ProductVariantId,
+                ProductVariant = variant,
                 Quantity = request.Quantity,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = null,
@@ -88,8 +87,7 @@ public class CartService : ICartService
 
         await _db.SaveChangesAsync();
 
-        var refreshed = await LoadCartForRead(cartId);
-        return MapCart(refreshed!);
+        return MapCart(cart);
     }
 
     public async Task<CartResponse> UpdateItemQuantityAsync(Guid cartId, Guid productVariantId, UpdateCartItemQuantityRequest request)
@@ -97,9 +95,7 @@ public class CartService : ICartService
         if (request.Quantity < 1)
             throw new InvalidQuantityException("Quantity must be at least 1.");
 
-        var cart = await _db.Carts
-            .Include(c => c.Items)
-            .FirstOrDefaultAsync(c => c.Id == cartId);
+        var cart = await LoadCartForWrite(cartId);
 
         if (cart is null)
             throw new CartNotFoundException(cartId);
@@ -123,15 +119,12 @@ public class CartService : ICartService
 
         await _db.SaveChangesAsync();
 
-        var refreshed = await LoadCartForRead(cartId);
-        return MapCart(refreshed!);
+        return MapCart(cart);
     }
 
     public async Task<CartResponse?> RemoveItemAsync(Guid cartId, Guid productVariantId)
     {
-        var cart = await _db.Carts
-            .Include(c => c.Items)
-            .FirstOrDefaultAsync(c => c.Id == cartId);
+        var cart = await LoadCartForWrite(cartId);
 
         if (cart is null)
             throw new CartNotFoundException(cartId);
@@ -153,8 +146,7 @@ public class CartService : ICartService
 
         await _db.SaveChangesAsync();
 
-        var refreshed = await LoadCartForRead(cartId);
-        return MapCart(refreshed!);
+        return MapCart(cart);
     }
 
     public async Task DeleteCartAsync(Guid cartId)
@@ -182,6 +174,20 @@ public class CartService : ICartService
                 .ThenInclude(v => v.InventoryItem)
         .FirstOrDefaultAsync(c => c.Id == cartId);
     }
+
+    private async Task<Cart?> LoadCartForWrite(Guid cartId)
+    {
+        return await _db.Carts
+        .Include(c => c.Items)
+            .ThenInclude(i => i.ProductVariant)
+                .ThenInclude(v => v.Product)
+                    .ThenInclude(p => p.Images)
+        .Include(c => c.Items)
+            .ThenInclude(i => i.ProductVariant)
+                .ThenInclude(v => v.InventoryItem)
+        .FirstOrDefaultAsync(c => c.Id == cartId);
+    }
+
 
     private async Task<ProductVariant?> LoadVariantForCartRules(Guid variantId)
     {
@@ -241,10 +247,7 @@ public class CartService : ICartService
              var available = v.InventoryItem?.Quantity ?? 0;
 
              // jeśli masz galerie obrazków:
-             var mainImageUrl = p.Images?.OrderBy(img => img.SortOrder)
-                                       .FirstOrDefault(img => img.IsMain)?.Url
-                               ?? p.Images?.OrderBy(img => img.SortOrder)
-                                          .FirstOrDefault()?.Url;
+             var mainImageUrl = GetMainImageUrl(p);
 
              return new CartItemResponse
              {
@@ -271,5 +274,17 @@ public class CartService : ICartService
             Total = items.Sum(x => x.LineTotalSnapshot),
             TotalQuantity = items.Sum(x => x.Quantity)
         };
+    }
+
+    private static string? GetMainImageUrl(Product product)
+    {
+        if (product.Images is null || product.Images.Count == 0)
+            return null;
+
+        return product.Images
+            .OrderByDescending(img => img.IsMain)
+            .ThenBy(img => img.SortOrder)
+            .Select(img => img.Url)
+            .FirstOrDefault();
     }
 }

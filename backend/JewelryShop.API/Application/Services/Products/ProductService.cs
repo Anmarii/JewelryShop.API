@@ -35,39 +35,44 @@ public class ProductService : IProductService
             .ThenByDescending(p => p.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new ProductListItemResponse
+            .Select(p => new 
             {
-                Id = p.Id,
-                Name = p.Name,
-                Slug = p.Slug,
-                Description = p.Description,
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.Description,
 
                 VariantsCount = p.Variants.Count(),
-                HasVariants = p.Variants.Count() > 1,
-
-                MinPrice = p.Variants.Any()
-        ? p.Variants.Min(v => v.Price)
-        : 0m,
-
-                MaxPrice = p.Variants.Any()
-        ? p.Variants.Max(v => v.Price)
-        : 0m,
+                MinPrice = p.Variants.Select(v => (decimal?)v.Price).Min() ?? 0m,
+                MaxPrice = p.Variants.Select(v => (decimal?)v.Price).Max() ?? 0m,
 
                 TotalQuantity = p.Variants
-        .Select(v => v.InventoryItem != null ? v.InventoryItem.Quantity : 0)
-        .Sum(),
+            .Select(v => (int?)(v.InventoryItem != null ? v.InventoryItem.Quantity : 0))
+                    .Sum() ?? 0,
 
                 MainImageUrl = p.Images
-        .OrderByDescending(i => i.IsMain)
-        .ThenBy(i => i.SortOrder)
-        .Select(i => i.Url)
-        .FirstOrDefault()
+            .OrderByDescending(i => i.IsMain)
+                    .ThenBy(i => i.SortOrder)
+                    .Select(i => i.Url)
+                    .FirstOrDefault()
             })
             .ToListAsync();
-
+        var responseItems = items.Select(p => new ProductListItemResponse
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Slug = p.Slug,
+            Description = p.Description,
+            VariantsCount = p.VariantsCount,
+            HasVariants = p.VariantsCount > 1,
+            MinPrice = p.MinPrice,
+            MaxPrice = p.MaxPrice,
+            TotalQuantity = p.TotalQuantity,
+            MainImageUrl = p.MainImageUrl
+        }).ToList();
         return new PagedResponse<ProductListItemResponse>
         {
-            Items = items,
+            Items = responseItems,
             Page = page,
             PageSize = pageSize,
             TotalItems = totalItems

@@ -111,8 +111,7 @@ public class OrderService : IOrderService
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            var created = await LoadOrderAsync(order.Id);
-            return MapOrder(created!);
+            return MapOrder(order);
         }
         catch
         {
