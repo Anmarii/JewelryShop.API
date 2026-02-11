@@ -1,49 +1,28 @@
-import Link from "next/link";
+import { Card } from "@/components/ui/card";
+const variants = [
+  { id: "1", sku: "NA-2025-GLD", stock: 12 },
+  { id: "2", sku: "NA-2025-SLV", stock: 7 },
+];
 
-type PageProps = {
-  params: {
-    id: string;
-  };
-};
-
-export default function AdminProductVariantsPage({ params }: PageProps) {
-  const { id } = params;
-
+export default function ProductVariantsPage({ params }: { params: { id: string } }) {
   return (
-    <div className="p-6 space-y-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">
-          Warianty produktu
-        </h1>
+    <section className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-semibold text-white">Warianty produktu #{params.id}</h2>
+        <p className="text-sm text-slate-300">Ustaw dostępność i ceny wariantów.</p>
+      </div>
 
-        <Link
-          href={`/admin/products/${id}`}
-          className="text-sm text-blue-600 hover:underline"
-        >
-          ← Powrót do produktu
-        </Link>
-      </header>
-
-      <section className="rounded border p-4 bg-white">
-        <p className="text-sm text-gray-500">ID produktu</p>
-        <p className="font-mono">{id}</p>
-      </section>
-
-      <section className="rounded border p-4 bg-white space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-medium">Lista wariantów</h2>
-
-          <button
-            className="px-3 py-1.5 rounded bg-black text-white text-sm hover:bg-gray-800"
-          >
-            + Dodaj wariant
-          </button>
-        </div>
-
-        <p className="text-sm text-gray-500">
-          (tu później tabela wariantów: SKU, cena, stan magazynowy, cechy)
-        </p>
-      </section>
-    </div>
+      <div className="grid gap-4">
+        {variants.map((variant) => (
+          <Card key={variant.id} className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-semibold text-white">{variant.sku}</div>
+              <div className="text-xs text-slate-400">Stan: {variant.stock}</div>
+            </div>
+            <button className="text-xs text-primary hover:text-primary/80">Edytuj</button>
+          </Card>
+        ))}
+      </div>
+    </section>
   );
 }

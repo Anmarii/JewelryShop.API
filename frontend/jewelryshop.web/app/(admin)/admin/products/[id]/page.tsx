@@ -1,52 +1,33 @@
 import Link from "next/link";
 
-type PageProps = {
-  params: {
-    id: string;
-  };
-};
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
-export default function AdminProductPage({ params }: PageProps) {
-  const { id } = params;
-
+export default function ProductDetailsAdminPage({ params }: { params: { id: string } }) {
   return (
-    <div className="p-6 space-y-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">
-          Edycja produktu
-        </h1>
-
-        <Link
-          href="/admin/products"
-          className="text-sm text-blue-600 hover:underline"
-        >
-          ← Powrót do listy
-        </Link>
-      </header>
-
-      <section className="rounded border p-4 bg-white">
-        <p className="text-sm text-gray-500">ID produktu</p>
-        <p className="font-mono">{id}</p>
-      </section>
-
-      <section className="rounded border p-4 bg-white">
-        <h2 className="text-lg font-medium mb-2">Dane produktu</h2>
-
-        <p className="text-sm text-gray-500">
-          (tu później formularz edycji produktu)
-        </p>
-      </section>
-
-      <section className="rounded border p-4 bg-white">
-        <h2 className="text-lg font-medium mb-2">Warianty</h2>
-
-        <Link
-          href={`/admin/products/${id}/variants`}
-          className="text-blue-600 hover:underline text-sm"
-        >
+   
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-semibold text-white">Produkt #{params.id}</h2>
+          <p className="text-sm text-slate-300">Zaktualizuj opis, ceny i warianty.</p>
+        </div>
+        <Link href={`/admin/products/${params.id}/variants`} className="text-sm text-primary hover:text-primary/80">
           Zarządzaj wariantami →
         </Link>
-      </section>
-    </div>
+      
+      </div>
+
+      <Card className="grid gap-4">
+        <Input placeholder="Nazwa produktu" />
+        <Input placeholder="Opis" />
+        <Input placeholder="Cena" />
+        <div className="flex gap-3">
+          <Button>Zapisz</Button>
+          <Button variant="outline">Ukryj produkt</Button>
+        </div>
+      </Card>
+    </section>
   );
 }

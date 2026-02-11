@@ -1,20 +1,22 @@
-"use client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-
-export default function AdminNewProductPage() {
-  const router = useRouter();
-  const [name, setName] = useState("");
-
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    alert(`Mock create: ${name}`);
-    router.push("/admin/products");
-  };
-
+export default function NewProductPage() {
   return (
-    <>
-      <h1>New product</h1>
-      <form onSubmit={onSubmit} style={{ display: "grid", gap: 12, maxWidth: 420 }}>
-        <label style={{ display: "grid", gap:
+   
+    <section className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-semibold text-white">Nowy produkt</h2>
+        <p className="text-sm text-slate-300">Dodaj nową pozycję do katalogu sklepu.</p>
+      </div>
+
+      <div className="grid gap-4 rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
+        <Input placeholder="Nazwa produktu" />
+        <Input placeholder="SKU" />
+        <Input placeholder="Cena" />
+        <Input placeholder="Slug" />
+        <Button>Zapisz produkt</Button>
+      </div>
+    </section>
+  );
+}
