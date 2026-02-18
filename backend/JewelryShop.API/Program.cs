@@ -6,6 +6,15 @@ using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<AppDbContext>(opt =>
+{
+    opt.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"));
+    opt.EnableSensitiveDataLogging();
+    opt.EnableDetailedErrors();
+    opt.LogTo(Console.WriteLine, LogLevel.Information);
+});
+
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 //Console.WriteLine("CS = " + builder.Configuration.GetConnectionString("DefaultConnection"));
 

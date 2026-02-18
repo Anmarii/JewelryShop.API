@@ -25,10 +25,10 @@ namespace JewelryShop.API.Data
                 .IsUnique();
 
             modelBuilder.Entity<Cart>()
-               .HasMany(c => c.Items)
-               .WithOne(i => i.Cart)
-               .HasForeignKey(i => i.CartId)
-               .OnDelete(DeleteBehavior.Cascade);
+    .HasMany(c => c.Items)
+    .WithOne(i => i.Cart)
+    .HasForeignKey(i => i.CartId)
+    .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<CartItem>()
                 .HasOne(i => i.ProductVariant)

@@ -1,69 +1,100 @@
-import Link from "next/link";
-
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ProductCard } from "@/components/product/ProductCard";
+import Link from "next/link";
 import { getProducts } from "@/lib/api/products";
 
-export default async function HomePage() {
-  let products = [];
+type Props = {
+  searchParams?: { page?: string; pageSize?: string };
+};
+
+function toInt(value: string | undefined, fallback: number) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+export default async function ProductsPage({ searchParams }: Props) {
+  const page = toInt(searchParams?.page, 1);
+  const pageSize = toInt(searchParams?.pageSize, 12);
+
+  let data;
+  let hasError = false;
 
   try {
-    products = await getProducts();
+    data = await getProducts(page, pageSize);
   } catch {
-    products = [];
+    hasError = true;
   }
 
-  return (
-    <div className="bg-slate-950">
-      <section className="mx-auto grid w-full max-w-6xl gap-10 px-6 py-16 lg:grid-cols-[1.2fr_0.8fr]">
-        <div className="space-y-6">
-          <span className="text-xs uppercase tracking-[0.3em] text-primary">Nowa kolekcja 2025</span>
-          <h1 className="text-4xl font-semibold leading-tight text-white md:text-5xl">
-            Subtelna biżuteria, która podkreśla Twoją historię.
-          </h1>
-          <p className="text-base text-slate-300">
-            Odkryj ręcznie wykańczane kolekcje złota i srebra. Każdy projekt to połączenie klasyki i
-            nowoczesnego minimalizmu.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button>Przeglądaj produkty</Button>
-            <Button variant="outline">Umów konsultację</Button>
-          </div>
+  if (hasError || !data) {
+    return (
+      <section className="mx-auto w-full max-w-6xl px-6 py-12">
+        <div className="rounded-3xl border border-red-500/40 bg-red-500/10 p-6 text-sm text-red-200">
+          Nie udało się pobrać listy produktów. Sprawdź konfigurację API.
         </div>
-        <Card className="flex flex-col justify-between gap-6">
-          <div>
-            <h2 className="text-xl font-semibold text-white">Premium doświadczenie</h2>
-            <p className="mt-2 text-sm text-slate-300">
-              Zamówienia realizujemy w 48h. Każdy klient otrzymuje personalizowane etui i certyfikat
-              autentyczności.
-            </p>
-          </div>
-          <div className="grid gap-3 text-xs text-slate-400">
-            <div>✔ Darmowa wysyłka od 499 zł</div>
-            <div>✔ Bezpieczne płatności i zwroty do 30 dni</div>
-            <div>✔ Konsultacje stylisty online</div>
-          </div>
-        </Card>
       </section>
+    );
+  }
 
-      <section className="mx-auto w-full max-w-6xl px-6 pb-16">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-semibold text-white">Polecane produkty</h2>
-          <Link href="/products" className="text-sm text-primary hover:text-primary/80">
-            Zobacz wszystkie →
+  const prevHref = `/products?page=${Math.max(1, data.page - 1)}&pageSize=${data.pageSize}`;
+  const nextHref = `/products?page=${Math.min(data.totalPages, data.page + 1)}&pageSize=${data.pageSize}`;
+
+  const Pager = (
+    <div className="flex items-center justify-between gap-4">
+      <div className="text-sm text-slate-300">
+        Strona <span className="font-semibold text-white">{data.page}</span> /{" "}
+        <span className="font-semibold text-white">{Math.max(1, data.totalPages)}</span>
+      </div>
+
+      <div className="flex items-center gap-2">
+        {data.hasPrevious ? (
+          <Link
+            href={prevHref}
+            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white hover:bg-white/10"
+          >
+            ← Poprzednia
           </Link>
-        </div>
-        <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {products.length > 0 ? (
-            products.slice(0, 6).map((product) => <ProductCard key={product.id} product={product} />)
-          ) : (
-            <Card className="col-span-full text-sm text-slate-300">
-              Dodaj produkty w panelu administracyjnym, aby pojawiły się tutaj.
-            </Card>
-          )}
-        </div>
-      </section>
+        ) : (
+          <span className="cursor-not-allowed rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-500">
+            ← Poprzednia
+          </span>
+        )}
+
+        {data.hasNext ? (
+          <Link
+            href={nextHref}
+            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white hover:bg-white/10"
+          >
+            Następna →
+          </Link>
+        ) : (
+          <span className="cursor-not-allowed rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-500">
+            Następna →
+          </span>
+        )}
+      </div>
     </div>
+  );
+
+  return (
+    <section className="mx-auto w-full max-w-6xl px-6 py-12">
+      <div className="mb-8">
+        <h1 className="text-3xl font-semibold text-white">Produkty</h1>
+        <p className="text-sm text-slate-300">
+          Wybierz spośród starannie przygotowanych kolekcji, dopasowanych do codziennych i wyjątkowych okazji.
+        </p>
+      </div>
+
+      {/* PAGINACJA GÓRA */}
+      <div className="mb-6">{Pager}</div>
+
+      {/* LISTA */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {data.items.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
+      </div>
+
+      {/* PAGINACJA DÓŁ */}
+      <div className="mt-8">{Pager}</div>
+    </section>
   );
 }

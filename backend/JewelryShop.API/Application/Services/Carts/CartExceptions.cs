@@ -49,3 +49,14 @@ public class InvalidQuantityException : Exception
 {
     public InvalidQuantityException(string message) : base(message) { }
 }
+
+public class CartConcurrencyException : Exception
+{
+    public Guid CartId { get; }
+
+    public CartConcurrencyException(Guid cartId, string? message = null)
+        : base(message ?? $"Cart was modified concurrently: {cartId}")
+    {
+        CartId = cartId;
+    }
+}

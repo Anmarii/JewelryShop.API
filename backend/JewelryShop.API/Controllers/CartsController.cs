@@ -15,7 +15,7 @@ public class CartsController : ControllerBase
         _cartService = cartService;
     }
 
-    // 2.1 - tworzenie koszyka (frontend nie musi generować GUID)
+    // POST /api/carts
     [HttpPost]
     public async Task<ActionResult<CartResponse>> CreateCart()
     {
@@ -23,6 +23,7 @@ public class CartsController : ControllerBase
         return CreatedAtAction(nameof(GetCart), new { cartId = cart.Id }, cart);
     }
 
+    // GET /api/carts/{cartId}
     [HttpGet("{cartId:guid}")]
     public async Task<ActionResult<CartResponse>> GetCart(Guid cartId)
     {
@@ -37,6 +38,26 @@ public class CartsController : ControllerBase
         }
     }
 
+    // DELETE /api/carts/{cartId}
+    [HttpDelete("{cartId:guid}")]
+    public async Task<IActionResult> DeleteCart(Guid cartId)
+    {
+        try
+        {
+            await _cartService.DeleteCartAsync(cartId);
+            return NoContent();
+        }
+        catch (CartNotFoundException)
+        {
+            return NotFound(new { message = "Cart not found." });
+        }
+        catch (CartConcurrencyException ex)
+        {
+            return Conflict(new { message = ex.Message, cartId = ex.CartId });
+        }
+    }
+
+    // POST /api/carts/{cartId}/items
     [HttpPost("{cartId:guid}/items")]
     public async Task<ActionResult<CartResponse>> AddItem(Guid cartId, [FromBody] AddCartItemRequest request)
     {
@@ -53,6 +74,10 @@ public class CartsController : ControllerBase
         {
             return NotFound(new { message = "Variant not found." });
         }
+        catch (InvalidQuantityException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
         catch (InactiveProductException ex)
         {
             return Conflict(new { message = ex.Message });
@@ -61,12 +86,13 @@ public class CartsController : ControllerBase
         {
             return Conflict(new { message = ex.Message, available = ex.Available });
         }
-        catch (InvalidQuantityException ex)
+        catch (CartConcurrencyException ex)
         {
-            return BadRequest(new { message = ex.Message });
+            return Conflict(new { message = ex.Message, cartId = ex.CartId });
         }
     }
 
+    // PUT /api/carts/{cartId}/items/{productVariantId}
     [HttpPut("{cartId:guid}/items/{productVariantId:guid}")]
     public async Task<ActionResult<CartResponse>> UpdateItemQuantity(
         Guid cartId,
@@ -90,6 +116,10 @@ public class CartsController : ControllerBase
         {
             return NotFound(new { message = "Variant not found." });
         }
+        catch (InvalidQuantityException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
         catch (InactiveProductException ex)
         {
             return Conflict(new { message = ex.Message });
@@ -98,24 +128,20 @@ public class CartsController : ControllerBase
         {
             return Conflict(new { message = ex.Message, available = ex.Available });
         }
-        catch (InvalidQuantityException ex)
+        catch (CartConcurrencyException ex)
         {
-            return BadRequest(new { message = ex.Message });
+            return Conflict(new { message = ex.Message, cartId = ex.CartId });
         }
     }
 
+    // DELETE /api/carts/{cartId}/items/{productVariantId}
     [HttpDelete("{cartId:guid}/items/{productVariantId:guid}")]
     public async Task<ActionResult<CartResponse>> RemoveItem(Guid cartId, Guid productVariantId)
     {
         try
         {
-            var result = await _cartService.RemoveItemAsync(cartId, productVariantId);
-
-            // 2.2 - jeśli koszyk został usunięty bo pusty, zwracamy 204
-            if (result is null)
-                return NoContent();
-
-            return Ok(result);
+            var cart = await _cartService.RemoveItemAsync(cartId, productVariantId);
+            return Ok(cart);
         }
         catch (CartNotFoundException)
         {
@@ -125,20 +151,9 @@ public class CartsController : ControllerBase
         {
             return NotFound(new { message = "Cart item not found." });
         }
-    }
-
-    // dodatkowo: usunięcie całego koszyka (czasem przydatne)
-    [HttpDelete("{cartId:guid}")]
-    public async Task<IActionResult> DeleteCart(Guid cartId)
-    {
-        try
+        catch (CartConcurrencyException ex)
         {
-            await _cartService.DeleteCartAsync(cartId);
-            return NoContent();
-        }
-        catch (CartNotFoundException)
-        {
-            return NotFound(new { message = "Cart not found." });
+            return Conflict(new { message = ex.Message, cartId = ex.CartId });
         }
     }
 }

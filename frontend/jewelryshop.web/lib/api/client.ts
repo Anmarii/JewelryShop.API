@@ -1,24 +1,26 @@
-const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
-
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-  ) {
+  status: number;
+  constructor(message: string, status: number) {
     super(message);
+    this.status = status;
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!baseUrl) {
     throw new ApiError("Brak NEXT_PUBLIC_API_BASE_URL w .env.local", 500);
   }
 
-  const response = await fetch(`${baseUrl}${path}`, {
+  const url = `${baseUrl}${path}`;
+  console.log("apiFetch ->", url);
+
+  const response = await fetch(url, {
     ...init,
     headers: {
       "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
+      ...(init.headers ?? {}),
     },
     cache: "no-store",
   });
@@ -26,6 +28,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   if (!response.ok) {
     const errorText = await response.text();
     throw new ApiError(errorText || "Błąd API", response.status);
+  }
+
+  // 204 No Content
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return (await response.json()) as T;

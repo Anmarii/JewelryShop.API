@@ -6,7 +6,12 @@ export type ProductListItem = {
   slug: string;
   description: string | null;
   mainImageUrl: string | null;
-  price: number;
+   price?: number;
+  minPrice?: number;
+  maxPrice?: number;
+  totalQuantity?: number;
+  variantsCount?: number;
+  hasVariants?: boolean;
 };
 
 export type ProductVariant = {
@@ -26,8 +31,19 @@ export type ProductDetails = ProductListItem & {
   quantity: number;
 };
 
-export async function getProducts() {
-  return apiFetch<ProductListItem[]>("/api/products");
+export type PagedResponse<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+};
+export async function getProducts(page = 1, pageSize = 12) {
+  return apiFetch<PagedResponse<ProductListItem>>(
+    `/api/products?page=${page}&pageSize=${pageSize}`
+  );
 }
 
 export async function getProductBySlug(slug: string) {

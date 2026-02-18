@@ -1,32 +1,71 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
 import { CartItem } from "@/components/cart/CartItem";
 import { CartSummary } from "@/components/cart/CartSummary";
 import type { Cart } from "@/lib/api/carts";
-
-const demoCart: Cart = {
-  id: "demo",
-  items: [
-    {
-      productVariantId: "demo-1",
-      sku: "BR-2025-GLD",
-      quantity: 1,
-      unitPrice: 349,
-      lineTotal: 349,
-    },
-    {
-      productVariantId: "demo-2",
-      sku: "RG-2025-SLV",
-      quantity: 2,
-      unitPrice: 219,
-      lineTotal: 438,
-    },
-  ],
-  total: 787,
-  totalQuantity: 3,
-};
+import { getCart, updateCartItemQuantity, removeCartItem } from "@/lib/api/carts";
+import { Card } from "@/components/ui/card";
 
 export default function CartPage() {
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function refresh() {
+    const cartId = window.localStorage.getItem("cartId");
+    if (!cartId) {
+      setCart(null);
+      return;
+    }
+
+    try {
+      const data = await getCart(cartId);
+      setCart(data);
+    } catch (e) {
+      console.error(e);
+      window.localStorage.removeItem("cartId");
+      setCart(null);
+    }
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  async function onQuantityChange(variantId: string, quantity: number) {
+    if (!cart) return;
+    if (!Number.isFinite(quantity) || quantity < 1) return;
+
+    setMsg(null);
+    try {
+      const updated = await updateCartItemQuantity(cart.id, variantId, quantity);
+      setCart(updated);
+    } catch (e) {
+      console.error(e);
+      setMsg("Nie udało się zmienić ilości (sprawdź stan magazynu).");
+    }
+  }
+
+  async function onRemove(variantId: string) {
+    if (!cart) return;
+
+    setMsg(null);
+    try {
+      const updated = await removeCartItem(cart.id, variantId);
+      if (updated === null) {
+        window.localStorage.removeItem("cartId");
+        setCart(null);
+      } else {
+        setCart(updated);
+      }
+    } catch (e) {
+      console.error(e);
+      setMsg("Nie udało się usunąć pozycji.");
+    }
+  }
+
   return (
     <section className="mx-auto w-full max-w-6xl px-6 py-12">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
@@ -39,17 +78,22 @@ export default function CartPage() {
         </Link>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-        <div className="space-y-4">
-          {demoCart.items.map((item) => (
-            <CartItem key={item.productVariantId} item={item} />
-          ))}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 text-xs text-slate-400">
-            Podłącz API koszyka, aby synchronizować produkty klientów z backendem.
+      {msg && (
+        <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-200">{msg}</div>
+      )}
+
+      {!cart || cart.items.length === 0 ? (
+        <Card className="p-6 text-sm text-slate-300">Koszyk jest pusty.</Card>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+          <div className="space-y-4">
+            {cart.items.map((item) => (
+              <CartItem key={item.productVariantId} item={item} onQuantityChange={onQuantityChange} onRemove={onRemove} />
+            ))}
           </div>
+          <CartSummary cart={cart} />
         </div>
-        <CartSummary cart={demoCart} />
-      </div>
+      )}
     </section>
   );
 }
