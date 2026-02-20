@@ -35,7 +35,9 @@ namespace JewelryShop.API.Data
                 .WithMany()
                 .HasForeignKey(i => i.ProductVariantId)
                 .OnDelete(DeleteBehavior.Restrict);
-
+            modelBuilder.Entity<CartItem>()
+    .Property(x => x.UnitPrice)
+    .HasColumnType("numeric(18,2)");
             modelBuilder.Entity<Order>(b =>
             {
                 b.HasMany(o => o.Items)

@@ -10,4 +10,5 @@ public interface ICartService
     Task<CartResponse> UpdateItemQuantityAsync(Guid cartId, Guid productVariantId, UpdateCartItemQuantityRequest request);
     Task<CartResponse> RemoveItemAsync(Guid cartId, Guid productVariantId);
     Task DeleteCartAsync(Guid cartId);
+    Task<ValidateCartResponse> ValidateCartAsync(Guid cartId);
 }

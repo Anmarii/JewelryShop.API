@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api/client";
-import { addItem, createCart, createCartAndAddItem } from "@/lib/api/carts";
+import { addToCart } from "@/lib/cart/cartActions";
 
 type Props = {
   productVariantId?: string;
@@ -20,33 +19,7 @@ export function AddToCartButton({ productVariantId }: Props) {
     setMsg(null);
 
     try {
-      let cartId = window.localStorage.getItem("cartId");
-
-      // 1) brak koszyka → spróbuj create+add
-      if (!cartId) {
-        try {
-          const cart = await createCartAndAddItem({ productVariantId, quantity: 1 });
-          window.localStorage.setItem("cartId", cart.id);
-          setMsg("Dodano do koszyka ✔");
-          return;
-        } catch (e) {
-          // jeśli backend nie ma tego endpointu, dostaniesz 405
-          if (e instanceof ApiError && e.status === 405) {
-            // fallback poniżej
-          } else {
-            throw e;
-          }
-        }
-
-        // fallback: create cart
-        const newCart = await createCart();
-        cartId = newCart.id;
-        window.localStorage.setItem("cartId", cartId);
-      }
-
-      // 2) dodaj do istniejącego
-      await addItem(cartId, { productVariantId, quantity: 1 });
-
+      await addToCart(productVariantId, 1);
       setMsg("Dodano do koszyka ✔");
     } catch (e) {
       console.error(e);

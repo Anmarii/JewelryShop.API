@@ -14,5 +14,6 @@
         public decimal Price { get; set; }
 
         public InventoryItem? InventoryItem { get; set; } 
+
     }
 }

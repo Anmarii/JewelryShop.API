@@ -156,4 +156,20 @@ public class CartsController : ControllerBase
             return Conflict(new { message = ex.Message, cartId = ex.CartId });
         }
     }
+
+    // POST /api/carts/{cartId}/validate
+    [HttpPost("{cartId:guid}/validate")]
+    public async Task<ActionResult<ValidateCartResponse>> ValidateCart(Guid cartId)
+    {
+        try
+        {
+            var result = await _cartService.ValidateCartAsync(cartId);
+            return Ok(result);
+        }
+        catch (CartNotFoundException)
+        {
+            return NotFound(new { message = "Cart not found." });
+        }
+    }
+
 }

@@ -1,32 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { CartItem } from "@/components/cart/CartItem";
 import { CartSummary } from "@/components/cart/CartSummary";
-import type { Cart } from "@/lib/api/carts";
-import { getCart, updateCartItemQuantity, removeCartItem } from "@/lib/api/carts";
+import type { Cart, CartValidationIssue, ValidateCartResponse } from "@/lib/api/carts";
+import { getCart, updateCartItemQuantity, removeCartItem, validateCart } from "@/lib/api/carts";
 import { Card } from "@/components/ui/card";
+import { getCartId, clearCartId } from "@/lib/cart/storage";
 
 export default function CartPage() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [validation, setValidation] = useState<ValidateCartResponse | null>(null);
+
+  const issuesByVariant = useMemo(() => {
+    const map = new Map<string, CartValidationIssue[]>();
+    for (const item of validation?.items ?? []) {
+      map.set(item.productVariantId, item.issues ?? []);
+    }
+    return map;
+  }, [validation]);
 
   async function refresh() {
-    const cartId = window.localStorage.getItem("cartId");
+    const cartId = getCartId();
     if (!cartId) {
       setCart(null);
+      setValidation(null);
       return;
     }
 
     try {
       const data = await getCart(cartId);
       setCart(data);
+
+      const v = await validateCart(cartId);
+      setValidation(v);
     } catch (e) {
       console.error(e);
-      window.localStorage.removeItem("cartId");
+      clearCartId();
       setCart(null);
+      setValidation(null);
     }
   }
 
@@ -42,6 +57,9 @@ export default function CartPage() {
     try {
       const updated = await updateCartItemQuantity(cart.id, variantId, quantity);
       setCart(updated);
+
+      const v = await validateCart(updated.id);
+      setValidation(v);
     } catch (e) {
       console.error(e);
       setMsg("Nie udało się zmienić ilości (sprawdź stan magazynu).");
@@ -54,15 +72,34 @@ export default function CartPage() {
     setMsg(null);
     try {
       const updated = await removeCartItem(cart.id, variantId);
-      if (updated === null) {
-        window.localStorage.removeItem("cartId");
-        setCart(null);
-      } else {
-        setCart(updated);
-      }
+      setCart(updated);
+
+      const v = await validateCart(updated.id);
+      setValidation(v);
     } catch (e) {
       console.error(e);
       setMsg("Nie udało się usunąć pozycji.");
+    }
+  }
+
+  async function onCheckout() {
+    if (!cart) return;
+
+    setMsg(null);
+    try {
+      const v = await validateCart(cart.id);
+      setValidation(v);
+
+      if (!v.isValid) {
+        setMsg("Koszyk wymaga poprawek przed płatnością.");
+        return;
+      }
+
+      setMsg("Koszyk OK. Można przejść do płatności.");
+      // potem: router.push("/checkout")
+    } catch (e) {
+      console.error(e);
+      setMsg("Nie udało się zwalidować koszyka.");
     }
   }
 
@@ -88,10 +125,17 @@ export default function CartPage() {
         <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="space-y-4">
             {cart.items.map((item) => (
-              <CartItem key={item.productVariantId} item={item} onQuantityChange={onQuantityChange} onRemove={onRemove} />
+              <CartItem
+                key={item.productVariantId}
+                item={item}
+                issues={issuesByVariant.get(item.productVariantId) ?? []}
+                onQuantityChange={onQuantityChange}
+                onRemove={onRemove}
+              />
             ))}
           </div>
-          <CartSummary cart={cart} />
+
+          <CartSummary cart={cart} validation={validation} onCheckout={onCheckout} />
         </div>
       )}
     </section>

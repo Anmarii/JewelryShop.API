@@ -18,5 +18,6 @@ public class UpdateProductVariantRequest
 
     [MaxLength(100)]
     public string? Color { get; set; }
+
 }
 
