@@ -1,6 +1,6 @@
 import { apiFetch } from "./client";
 
-/** ============ TYPES (dopasowane do Twojego aktualnego UI) ============ */
+/** ===================== TYPES ===================== */
 
 export type CartItem = {
   productVariantId: string;
@@ -60,7 +60,7 @@ export type ValidateCartResponse = {
   items: CartValidationItemResult[];
 };
 
-/** ============ API CALLS ============ */
+/** ===================== API CALLS ===================== */
 
 // POST /api/carts
 export function createCart() {
@@ -74,23 +74,72 @@ export function getCart(cartId: string) {
 
 // POST /api/carts/{cartId}/items
 export function addItem(cartId: string, request: AddCartItemRequest) {
+  // Guardy - żebyś od razu widziała błąd po stronie frontu, a nie “Variant not found”
+  if (!request?.productVariantId) {
+    throw Object.assign(new Error("addItem: productVariantId is required"), {
+      name: "ClientValidationError",
+      status: 0,
+      body: { message: "productVariantId is required" },
+    });
+  }
+  if (!Number.isFinite(request.quantity) || request.quantity < 1) {
+    throw Object.assign(new Error("addItem: quantity must be >= 1"), {
+      name: "ClientValidationError",
+      status: 0,
+      body: { message: "quantity must be >= 1" },
+    });
+  }
+
   return apiFetch<Cart>(`/api/carts/${cartId}/items`, {
     method: "POST",
-    body: JSON.stringify(request),
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      productVariantId: request.productVariantId,
+      quantity: request.quantity,
+    }),
   });
 }
 
 // PUT /api/carts/{cartId}/items/{productVariantId}
 export function updateCartItemQuantity(cartId: string, productVariantId: string, quantity: number) {
+  if (!productVariantId) {
+    throw Object.assign(new Error("updateCartItemQuantity: productVariantId is required"), {
+      name: "ClientValidationError",
+      status: 0,
+      body: { message: "productVariantId is required" },
+    });
+  }
+  if (!Number.isFinite(quantity) || quantity < 1) {
+    throw Object.assign(new Error("updateCartItemQuantity: quantity must be >= 1"), {
+      name: "ClientValidationError",
+      status: 0,
+      body: { message: "quantity must be >= 1" },
+    });
+  }
+
   const body: UpdateCartItemQuantityRequest = { quantity };
+
   return apiFetch<Cart>(`/api/carts/${cartId}/items/${productVariantId}`, {
     method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify(body),
   });
 }
 
 // DELETE /api/carts/{cartId}/items/{productVariantId}
 export function removeCartItem(cartId: string, productVariantId: string) {
+  if (!productVariantId) {
+    throw Object.assign(new Error("removeCartItem: productVariantId is required"), {
+      name: "ClientValidationError",
+      status: 0,
+      body: { message: "productVariantId is required" },
+    });
+  }
+
   return apiFetch<Cart>(`/api/carts/${cartId}/items/${productVariantId}`, {
     method: "DELETE",
   });

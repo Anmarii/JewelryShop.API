@@ -84,7 +84,13 @@ public class CartsController : ControllerBase
         }
         catch (NotEnoughStockException ex)
         {
-            return Conflict(new { message = ex.Message, available = ex.Available });
+            return Conflict(new
+            {
+                message = ex.Message,
+                available = ex.Available,
+                currentInCart = ex.CurrentInCart,
+                maxAdditional = ex.MaxAdditional
+            });
         }
         catch (CartConcurrencyException ex)
         {

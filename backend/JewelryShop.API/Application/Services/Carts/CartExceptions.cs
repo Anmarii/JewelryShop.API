@@ -38,10 +38,20 @@ public class InactiveProductException : Exception
 
 public class NotEnoughStockException : Exception
 {
+    public Guid VariantId { get; }
+    public int Requested { get; }
     public int Available { get; }
-    public NotEnoughStockException(string message, int available) : base(message)
+    public int CurrentInCart { get; }
+    public int MaxAdditional { get; }
+
+    public NotEnoughStockException(Guid variantId, int requested, int available, int currentInCart)
+        : base($"Not enough stock for variant {variantId}. Requested: {requested}, available: {available}.")
     {
+        VariantId = variantId;
+        Requested = requested;
         Available = available;
+        CurrentInCart = currentInCart;
+        MaxAdditional = Math.Max(0, available - currentInCart);
     }
 }
 

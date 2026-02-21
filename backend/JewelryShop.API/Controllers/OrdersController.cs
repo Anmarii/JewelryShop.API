@@ -41,7 +41,19 @@ public class OrdersController : ControllerBase
         }
         catch (NotEnoughStockException ex)
         {
-            return Conflict(new { message = ex.Message, available = ex.Available });
+            return Conflict(new ProblemDetails
+            {
+                Title = "Not enough stock",
+                Detail = ex.Message,
+                Status = StatusCodes.Status409Conflict,
+                Extensions =
+        {
+            ["variantId"] = ex.VariantId,
+            ["requested"] = ex.Requested,
+            ["available"] = ex.Available,
+            ["maxAdditional"] = ex.MaxAdditional
+        }
+            });
         }
     }
 

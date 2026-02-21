@@ -1,31 +1,73 @@
-import { addItem, createCart, type Cart } from "@/lib/api/carts";
-import { clearCartId, getCartId, setCartId } from "./storage";
+// cartActions.ts
+import { clearCartId, getCartId, setCartId } from "@/lib/cart/storage";
+import { createCart, addItem } from "@/lib/api/carts";
 
-export async function addToCart(productVariantId: string, quantity: number): Promise<Cart> {
-  const request = { productVariantId, quantity };
+export class CartConflictError extends Error {
+  available?: number;
+  currentInCart?: number;
+  maxAdditional?: number;
 
-  // 1) spróbuj użyć istniejącego cartId
+  constructor(
+    message: string,
+    available?: number,
+    currentInCart?: number,
+    maxAdditional?: number
+  ) {
+    super(message);
+    this.name = "CartConflictError";
+    this.available = available;
+    this.currentInCart = currentInCart;
+    this.maxAdditional = maxAdditional;
+  }
+}
+
+export function isCartConflictError(e: unknown): e is CartConflictError {
+  return (
+    e instanceof CartConflictError ||
+    (typeof e === "object" &&
+      e != null &&
+      (e as any).name === "CartConflictError")
+  );
+}
+
+export async function addToCart(productVariantId: string, quantity: number) {
   let cartId = getCartId();
 
-  // 2) jeśli brak - utwórz koszyk
+  // 1) brak koszyka -> utwórz
   if (!cartId) {
-    const cart = await createCart();
-    cartId = cart.id;
+    const created = await createCart();
+    cartId = created.id;
     setCartId(cartId);
   }
 
-  // 3) dodaj item
   try {
-    return await addItem(cartId, request);
+    await addItem(cartId, { productVariantId, quantity });
+    return { cartId };
   } catch (err: any) {
-    // jeśli koszyk wygasł / usunięty / backend zwrócił 404/409 -> reset i spróbuj od nowa
-    const status = err?.status ?? err?.response?.status;
-    if (status === 404 || status === 409) {
+    const status = err?.status; // zależy jak opakowujesz fetch
+    const body = err?.body;     // jw.
+
+    // 2) 404 -> koszyk nie istnieje => odtwarzamy
+    if (status === 404) {
       clearCartId();
-      const cart = await createCart();
-      setCartId(cart.id);
-      return await addItem(cart.id, request);
+      const created = await createCart();
+      cartId = created.id;
+      setCartId(cartId);
+      await addItem(cartId, { productVariantId, quantity });
+      return { cartId };
     }
+
+    // 3) 409 -> konflikt (stock) => NIE ruszamy koszyka
+    if (status === 409) {
+      throw new CartConflictError(
+        body?.message ?? "Not enough stock.",
+        body?.available,
+        body?.currentInCart,
+        body?.maxAdditional
+      );
+    }
+
+    // 4) inne błędy -> puszczamy dalej
     throw err;
   }
 }

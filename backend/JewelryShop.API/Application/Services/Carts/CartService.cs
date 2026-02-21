@@ -377,7 +377,7 @@ public sealed class CartService : ICartService
     private async Task<Cart?> LoadCartForWrite(Guid cartId)
     {
         return await _db.Carts
-            // NIE dawaj AsNoTracking()
+            // NIE AsNoTracking()
             .Include(c => c.Items)
                 .ThenInclude(i => i.ProductVariant)
                     .ThenInclude(v => v.Product)
@@ -413,19 +413,31 @@ public sealed class CartService : ICartService
 
     private static void EnsureStockForExactQuantity(ProductVariant variant, int requestedQuantity)
     {
-        var stock = GetStock(variant);
-        if (requestedQuantity > stock)
-            throw new NotEnoughStockException("Not enough stock.", stock);
+        var available = GetStock(variant);
+
+        if (requestedQuantity > available)
+            throw new NotEnoughStockException(
+                variantId: variant.Id,
+                requested: requestedQuantity,
+                available: available,
+                currentInCart: 0
+            );
     }
 
     private static void EnsureStockForAdd(ProductVariant variant, Cart cart, Guid variantId, int addQuantity)
     {
-        var stock = GetStock(variant);
-        var current = cart.Items.FirstOrDefault(i => i.ProductVariantId == variantId)?.Quantity ?? 0;
-        var target = current + addQuantity;
+        var available = GetStock(variant);
 
-        if (target > stock)
-            throw new NotEnoughStockException("Not enough stock.", stock);
+        var currentInCart = cart.Items.FirstOrDefault(i => i.ProductVariantId == variantId)?.Quantity ?? 0;
+        var requested = currentInCart + addQuantity;
+
+        if (requested > available)
+            throw new NotEnoughStockException(
+                variantId: variantId,
+                requested: requested,
+                available: available,
+                currentInCart: currentInCart
+            );
     }
 
     // =========================

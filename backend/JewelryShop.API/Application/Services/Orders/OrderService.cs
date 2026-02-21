@@ -1,7 +1,6 @@
 ﻿using JewelryShop.API.Application.DTOs.Common;
 using JewelryShop.API.Application.DTOs.Orders;
-using JewelryShop.API.Application.Services.Carts;
-using JewelryShop.API.Application.Services.Orders;
+using JewelryShop.API.Application.Services.Carts; // wyjątki koszyka + VariantNotFound itp. (jeśli tu trzymasz)
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -60,20 +59,19 @@ public class OrderService : IOrderService
                 var variant = cartItem.ProductVariant
                     ?? throw new VariantNotFoundException(cartItem.ProductVariantId);
 
-                // active product validation
+                // product must exist and be active at checkout time
                 if (variant.Product is null || !variant.Product.IsActive)
                     throw new InactiveProductException("Product is inactive.");
 
-                // stock validation
+                // inventory must exist (u Ciebie 1:1); brak traktujemy jak 0
                 var inventory = variant.InventoryItem;
-                var available = inventory?.Quantity ?? 0;
+                if (inventory is null)
+                    throw new NotEnoughStockException(variant.Id, cartItem.Quantity, available: 0, currentInCart: 0);
 
-                if (available <= 0)
-                    throw new NotEnoughStockException("Not enough stock. Available: 0.", 0);
+                var available = inventory.Quantity;
 
-                if (cartItem.Quantity > available)
-                    throw new NotEnoughStockException($"Not enough stock. Available: {available}.", available);
-
+                if (available <= 0 || cartItem.Quantity > available)
+                    throw new NotEnoughStockException(variant.Id, cartItem.Quantity, available, currentInCart: 0);
                 // price snapshot at checkout moment
                 var unitPriceSnapshot = variant.Price;
                 var lineTotal = unitPriceSnapshot * cartItem.Quantity;
@@ -82,7 +80,7 @@ public class OrderService : IOrderService
                 {
                     ProductVariantId = variant.Id,
 
-                    // Jeśli masz te pola w OrderItem, zostaw. Jeśli nie masz – usuń 2 linie poniżej:
+                    // Jeśli masz w OrderItem takie pola, możesz je odkomentować:
                     // ProductNameSnapshot = variant.Product.Name,
                     // VariantAttributesSnapshot = BuildVariantAttributesSnapshot(variant),
 
@@ -96,8 +94,8 @@ public class OrderService : IOrderService
 
                 order.Items.Add(orderItem);
 
-                // decrement stock (InventoryItem jest tracked dzięki Include)
-                inventory!.Quantity -= cartItem.Quantity;
+                // decrement stock exactly once (InventoryItem tracked via Include)
+                inventory.Quantity -= cartItem.Quantity;
             }
 
             order.TotalAmount = order.Items.Sum(i => i.LineTotalSnapshot);
@@ -105,7 +103,7 @@ public class OrderService : IOrderService
 
             _db.Orders.Add(order);
 
-            // Najprostsze: usuwamy koszyk po checkout (tak jak masz)
+            // simplest approach: delete cart after successful checkout
             _db.Carts.Remove(cart);
 
             await _db.SaveChangesAsync();
@@ -156,7 +154,8 @@ public class OrderService : IOrderService
             Items = items,
             Page = page,
             PageSize = pageSize,
-            TotalItems = totalItems,
+            TotalItems = totalItems
+            
         };
     }
 
@@ -175,9 +174,6 @@ public class OrderService : IOrderService
 
     private static OrderDetailsResponse MapOrder(Order order)
     {
-        // Zakładam, że masz DTO OrderItemResponse i OrderDetailsResponse.
-        // Jeśli u Ciebie nazywają się inaczej, podmień nazwy w 2 miejscach.
-
         var items = order.Items
             .OrderBy(i => i.CreatedAt)
             .Select(i => new OrderItemResponse
@@ -202,7 +198,7 @@ public class OrderService : IOrderService
         };
     }
 
-    // Jeśli masz pola Size/Material/Color w ProductVariant i dodałaś VariantAttributesSnapshot:
+    // Jeśli masz w ProductVariant pola Size/Material/Color i trzymasz je w snapshot:
     private static string BuildVariantAttributesSnapshot(ProductVariant v)
     {
         var parts = new List<string>();
