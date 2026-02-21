@@ -9,6 +9,7 @@ import type { Cart, CartValidationIssue, ValidateCartResponse } from "@/lib/api/
 import { getCart, updateCartItemQuantity, removeCartItem, validateCart } from "@/lib/api/carts";
 import { Card } from "@/components/ui/card";
 import { getCartId, clearCartId } from "@/lib/cart/storage";
+import { emitCartUpdated } from "@/lib/cart/events";
 
 export default function CartPage() {
   const [cart, setCart] = useState<Cart | null>(null);
@@ -57,6 +58,7 @@ export default function CartPage() {
     try {
       const updated = await updateCartItemQuantity(cart.id, variantId, quantity);
       setCart(updated);
+      emitCartUpdated(updated.totalQuantity);
 
       const v = await validateCart(updated.id);
       setValidation(v);
@@ -73,6 +75,7 @@ export default function CartPage() {
     try {
       const updated = await removeCartItem(cart.id, variantId);
       setCart(updated);
+      emitCartUpdated(updated.totalQuantity);
 
       const v = await validateCart(updated.id);
       setValidation(v);

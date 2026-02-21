@@ -1,6 +1,7 @@
 // cartActions.ts
 import { clearCartId, getCartId, setCartId } from "@/lib/cart/storage";
 import { createCart, addItem } from "@/lib/api/carts";
+import { emitCartUpdated }   from "./events";
 
 export class CartConflictError extends Error {
   available?: number;
@@ -22,13 +23,25 @@ export class CartConflictError extends Error {
 }
 
 export function isCartConflictError(e: unknown): e is CartConflictError {
+  const namedError =e as {name?:string};
   return (
     e instanceof CartConflictError ||
     (typeof e === "object" &&
       e != null &&
-      (e as any).name === "CartConflictError")
+      namedError.name === "CartConflictError")
   );
 }
+
+type ApiErrorShape = {
+  status?: number;
+  body?: {
+    message?: string;
+    available?: number;
+    currentInCart?: number;
+    maxAdditional?: number;
+  };
+};
+
 
 export async function addToCart(productVariantId: string, quantity: number) {
   let cartId = getCartId();
@@ -41,11 +54,13 @@ export async function addToCart(productVariantId: string, quantity: number) {
   }
 
   try {
-    await addItem(cartId, { productVariantId, quantity });
+    const cart = await addItem(cartId, { productVariantId, quantity });
+    emitCartUpdated(cart.totalQuantity);
     return { cartId };
-  } catch (err: any) {
-    const status = err?.status; // zależy jak opakowujesz fetch
-    const body = err?.body;     // jw.
+   } catch (err: unknown) {
+    const parsedError = (err as ApiErrorShape) ?? {};
+    const status = parsedError.status;
+    const body = parsedError.body;
 
     // 2) 404 -> koszyk nie istnieje => odtwarzamy
     if (status === 404) {
@@ -53,7 +68,8 @@ export async function addToCart(productVariantId: string, quantity: number) {
       const created = await createCart();
       cartId = created.id;
       setCartId(cartId);
-      await addItem(cartId, { productVariantId, quantity });
+      const cart = await addItem(cartId, { productVariantId, quantity });
+      emitCartUpdated(cart.totalQuantity);
       return { cartId };
     }
 

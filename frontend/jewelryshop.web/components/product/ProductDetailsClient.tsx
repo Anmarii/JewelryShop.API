@@ -61,7 +61,10 @@ export function ProductDetailsClient({ product }: Props) {
       </div>
 
       <div className="space-y-2">
-        <AddToCartButton productVariantId={selectedVariant?.id} />
+        <AddToCartButton
+          productVariantId={selectedVariant?.id}
+          availableQuantity={selectedVariant?.quantity ?? 0}
+        />
       </div>
     </div>
   );
