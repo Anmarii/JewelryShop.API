@@ -75,4 +75,26 @@ public class OrdersController : ControllerBase
         var result = await _orderService.GetOrdersAsync(page, pageSize);
         return Ok(result);
     }
+
+    [HttpPost("{orderId:guid}/cancel")]
+    public async Task<ActionResult<OrderDetailsResponse>> Cancel(Guid orderId)
+    {
+        try
+        {
+            var updated = await _orderService.CancelOrderAsync(orderId);
+            return Ok(updated);
+        }
+        catch (OrderNotFoundException)
+        {
+            return NotFound(new { message = "Order not found." });
+        }
+        catch (VariantNotFoundException)
+        {
+            return NotFound(new { message = "Variant not found." });
+        }
+        catch (OrderStatusChangeNotAllowedException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
 }

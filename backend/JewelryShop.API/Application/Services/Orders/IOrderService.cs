@@ -8,4 +8,5 @@ public interface IOrderService
     Task<OrderDetailsResponse> CheckoutAsync(CheckoutOrderRequest request);
     Task<OrderDetailsResponse?> GetOrderAsync(Guid orderId);
     Task<PagedResponse<OrderListItemResponse>> GetOrdersAsync(int page, int pageSize);
-}
+    Task<OrderDetailsResponse> CancelOrderAsync(Guid orderId);
+        }

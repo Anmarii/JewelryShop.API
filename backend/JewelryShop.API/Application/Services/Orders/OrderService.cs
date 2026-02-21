@@ -84,7 +84,9 @@ public class OrderService : IOrderService
                     // ProductNameSnapshot = variant.Product.Name,
                     // VariantAttributesSnapshot = BuildVariantAttributesSnapshot(variant),
 
-                    SkuSnapshot = variant.Sku,
+                    ProductNameSnapshot = variant.Product.Name ?? "Unknown product",
+                    VariantAttributesSnapshot = BuildVariantAttributesSnapshot(variant),
+                    SkuSnapshot = variant.Sku ?? "N/A",
                     Quantity = cartItem.Quantity,
                     UnitPriceSnapshot = unitPriceSnapshot,
                     LineTotalSnapshot = lineTotal,
@@ -124,6 +126,55 @@ public class OrderService : IOrderService
         return order is null ? null : MapOrder(order);
     }
 
+    public async Task<OrderDetailsResponse> CancelOrderAsync(Guid orderId)
+    {
+        var now = DateTime.UtcNow;
+
+        await using var transaction =
+            await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+        try
+        {
+            var order = await _db.Orders
+                .Include(o => o.Items)
+                    .ThenInclude(i => i.ProductVariant)
+                        .ThenInclude(v => v.InventoryItem)
+                .FirstOrDefaultAsync(o => o.Id == orderId);
+
+            if (order is null)
+                throw new OrderNotFoundException(orderId);
+
+            if (order.Status is OrderStatus.Shipped or OrderStatus.Completed)
+                throw new OrderStatusChangeNotAllowedException(order.Id, order.Status.ToString(), OrderStatus.Cancelled.ToString());
+
+            if (order.Status == OrderStatus.Cancelled)
+            {
+                await transaction.CommitAsync();
+                return MapOrder(order);
+            }
+
+            foreach (var item in order.Items)
+            {
+                var variant = item.ProductVariant ?? throw new VariantNotFoundException(item.ProductVariantId);
+                var inventory = variant.InventoryItem ?? throw new NotEnoughStockException(variant.Id, item.Quantity, 0, 0);
+                inventory.Quantity += item.Quantity;
+            }
+
+            order.Status = OrderStatus.Cancelled;
+            order.UpdatedAt = now;
+
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return MapOrder(order);
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
     public async Task<PagedResponse<OrderListItemResponse>> GetOrdersAsync(int page, int pageSize)
     {
         page = page < 1 ? 1 : page;
@@ -132,8 +183,7 @@ public class OrderService : IOrderService
         var query = _db.Orders.AsNoTracking();
 
         var totalItems = await query.CountAsync();
-        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
-
+        
         var items = await query
             .OrderByDescending(o => o.CreatedAt)
             .Skip((page - 1) * pageSize)
