@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { CartItem } from "@/components/cart/CartItem";
@@ -12,6 +13,7 @@ import { getCartId, clearCartId } from "@/lib/cart/storage";
 import { emitCartUpdated } from "@/lib/cart/events";
 
 export default function CartPage() {
+  const router = useRouter();
   const [cart, setCart] = useState<Cart | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [validation, setValidation] = useState<ValidateCartResponse | null>(null);
@@ -99,7 +101,7 @@ export default function CartPage() {
       }
 
       setMsg("Koszyk OK. Można przejść do płatności.");
-      // potem: router.push("/checkout")
+      router.push("/checkout");
     } catch (e) {
       console.error(e);
       setMsg("Nie udało się zwalidować koszyka.");

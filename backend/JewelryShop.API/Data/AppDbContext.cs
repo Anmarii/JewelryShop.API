@@ -15,6 +15,8 @@ namespace JewelryShop.API.Data
         public DbSet<CartItem> CartItems => Set<CartItem>();
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+        public DbSet<OrderStockReservation> OrderStockReservations => Set<OrderStockReservation>();
+        public DbSet<ProcessedWebhookEvent> ProcessedWebhookEvents => Set<ProcessedWebhookEvent>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -56,6 +58,26 @@ namespace JewelryShop.API.Data
                 b.Property(x => x.UnitPriceSnapshot).HasColumnType("numeric(18,2)");
                 b.Property(x => x.LineTotalSnapshot).HasColumnType("numeric(18,2)");
             });
+            modelBuilder.Entity<OrderStockReservation>(b =>
+            {
+                b.HasOne(r => r.Order)
+                    .WithMany(o => o.StockReservations)
+                    .HasForeignKey(r => r.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(r => r.ProductVariant)
+                    .WithMany()
+                    .HasForeignKey(r => r.ProductVariantId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasIndex(r => new { r.OrderId, r.ProductVariantId }).IsUnique();
+            });
+
+            modelBuilder.Entity<ProcessedWebhookEvent>(b =>
+            {
+                b.HasIndex(x => x.StripeEventId).IsUnique();
+            });
+
         }
 
     }

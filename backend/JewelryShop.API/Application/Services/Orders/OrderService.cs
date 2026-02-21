@@ -43,7 +43,7 @@ public class OrderService : IOrderService
 
             var order = new Order
             {
-                Status = OrderStatus.Pending,
+                Status = OrderStatus.PendingPayment,
                 Currency = "PLN",
                 CartId = cart.Id,
                 CreatedAt = now,
@@ -96,8 +96,7 @@ public class OrderService : IOrderService
 
                 order.Items.Add(orderItem);
 
-                // decrement stock exactly once (InventoryItem tracked via Include)
-                inventory.Quantity -= cartItem.Quantity;
+              
             }
 
             order.TotalAmount = order.Items.Sum(i => i.LineTotalSnapshot);
@@ -139,6 +138,7 @@ public class OrderService : IOrderService
                 .Include(o => o.Items)
                     .ThenInclude(i => i.ProductVariant)
                         .ThenInclude(v => v.InventoryItem)
+                .Include(o => o.StockReservations)
                 .FirstOrDefaultAsync(o => o.Id == orderId);
 
             if (order is null)
@@ -153,11 +153,21 @@ public class OrderService : IOrderService
                 return MapOrder(order);
             }
 
-            foreach (var item in order.Items)
+            if (order.Status == OrderStatus.Paid)
             {
-                var variant = item.ProductVariant ?? throw new VariantNotFoundException(item.ProductVariantId);
-                var inventory = variant.InventoryItem ?? throw new NotEnoughStockException(variant.Id, item.Quantity, 0, 0);
-                inventory.Quantity += item.Quantity;
+                foreach (var item in order.Items)
+                {
+                    var variant = item.ProductVariant ?? throw new VariantNotFoundException(item.ProductVariantId);
+                    var inventory = variant.InventoryItem ?? throw new NotEnoughStockException(variant.Id, item.Quantity, 0, 0);
+                    inventory.Quantity += item.Quantity;
+                    inventory.UpdatedAt = now;
+                }
+            }
+
+            foreach (var reservation in order.StockReservations.Where(x => x.Status == StockReservationStatus.Reserved))
+            {
+                reservation.Status = StockReservationStatus.Released;
+                reservation.UpdatedAt = now;
             }
 
             order.Status = OrderStatus.Cancelled;
@@ -174,6 +184,7 @@ public class OrderService : IOrderService
             throw;
         }
     }
+
 
     public async Task<PagedResponse<OrderListItemResponse>> GetOrdersAsync(int page, int pageSize)
     {
