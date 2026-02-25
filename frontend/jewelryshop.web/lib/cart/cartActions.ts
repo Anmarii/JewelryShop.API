@@ -1,19 +1,13 @@
-// cartActions.ts
-import { clearCartId, getCartId, setCartId } from "@/lib/cart/storage";
-import { createCart, addItem } from "@/lib/api/carts";
-import { emitCartUpdated }   from "./events";
+// lib/cart/cartActions.ts
+import { addItemToCurrent, type Cart } from "@/lib/api/carts";
+import { emitCartUpdated } from "@/lib/cart/events";
 
 export class CartConflictError extends Error {
   available?: number;
   currentInCart?: number;
   maxAdditional?: number;
 
-  constructor(
-    message: string,
-    available?: number,
-    currentInCart?: number,
-    maxAdditional?: number
-  ) {
+  constructor(message: string, available?: number, currentInCart?: number, maxAdditional?: number) {
     super(message);
     this.name = "CartConflictError";
     this.available = available;
@@ -23,67 +17,40 @@ export class CartConflictError extends Error {
 }
 
 export function isCartConflictError(e: unknown): e is CartConflictError {
-  const namedError =e as {name?:string};
   return (
     e instanceof CartConflictError ||
-    (typeof e === "object" &&
-      e != null &&
-      namedError.name === "CartConflictError")
+    (typeof e === "object" && e != null && (e as any).name === "CartConflictError")
   );
 }
 
-type ApiErrorShape = {
-  status?: number;
-  body?: {
-    message?: string;
-    available?: number;
-    currentInCart?: number;
-    maxAdditional?: number;
-  };
-};
-
-
-export async function addToCart(productVariantId: string, quantity: number) {
-  let cartId = getCartId();
-
-  // 1) brak koszyka -> utwórz
-  if (!cartId) {
-    const created = await createCart();
-    cartId = created.id;
-    setCartId(cartId);
-  }
-
+function tryParseApiJson(message: string): any | null {
   try {
-    const cart = await addItem(cartId, { productVariantId, quantity });
+    return JSON.parse(message);
+  } catch {
+    return null;
+  }
+}
+
+// cookie-only: backend identyfikuje koszyk przez HttpOnly cookie cart_id
+export async function addToCart(productVariantId: string, quantity: number): Promise<Cart> {
+  try {
+    const cart = await addItemToCurrent({ productVariantId, quantity });
     emitCartUpdated(cart.totalQuantity);
-    return { cartId };
-   } catch (err: unknown) {
-    const parsedError = (err as ApiErrorShape) ?? {};
-    const status = parsedError.status;
-    const body = parsedError.body;
+    return cart;
+  } catch (e: any) {
+    // apiFetch rzuca ApiError z message = response.text()
+    const payload = typeof e?.message === "string" ? tryParseApiJson(e.message) : null;
 
-    // 2) 404 -> koszyk nie istnieje => odtwarzamy
-    if (status === 404) {
-      clearCartId();
-      const created = await createCart();
-      cartId = created.id;
-      setCartId(cartId);
-      const cart = await addItem(cartId, { productVariantId, quantity });
-      emitCartUpdated(cart.totalQuantity);
-      return { cartId };
-    }
-
-    // 3) 409 -> konflikt (stock) => NIE ruszamy koszyka
-    if (status === 409) {
+    // Twoje API przy NotEnoughStockException zwraca: { message, available, currentInCart, maxAdditional }
+    if (payload && (payload.available !== undefined || payload.maxAdditional !== undefined)) {
       throw new CartConflictError(
-        body?.message ?? "Not enough stock.",
-        body?.available,
-        body?.currentInCart,
-        body?.maxAdditional
+        payload.message ?? "Konflikt koszyka",
+        payload.available,
+        payload.currentInCart,
+        payload.maxAdditional
       );
     }
 
-    // 4) inne błędy -> puszczamy dalej
-    throw err;
+    throw e;
   }
 }

@@ -7,10 +7,17 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { getCart, type Cart, validateCart, type ValidateCartResponse } from "@/lib/api/carts";
+
+import {
+  getCurrentCart,
+  validateCurrentCart,
+  type Cart,
+  type ValidateCartResponse,
+} from "@/lib/api/carts";
+
 import { checkoutOrder } from "@/lib/api/orders";
+import { createStripeCheckoutSession } from "@/lib/api/payments";
 import { formatMoney } from "@/lib/format/money";
-import { clearCartId, getCartId } from "@/lib/cart/storage";
 import { emitCartUpdated } from "@/lib/cart/events";
 
 type CheckoutForm = {
@@ -43,29 +50,22 @@ export default function CheckoutPage() {
     let active = true;
 
     async function loadCheckoutData() {
-      const cartId = getCartId();
-
-      if (!cartId) {
-        if (active) {
-          setMsg("Brak aktywnego koszyka.");
-          setLoading(false);
-        }
-        return;
-      }
-
       try {
         const [cartData, cartValidation] = await Promise.all([
-          getCart(cartId),
-          validateCart(cartId),
+          getCurrentCart(),
+          validateCurrentCart(),
         ]);
 
         if (!active) return;
 
         setCart(cartData);
         setValidation(cartValidation);
-      } catch {
+      } catch (e) {
+        console.error(e);
         if (!active) return;
         setMsg("Nie udało się załadować danych checkout.");
+        setCart(null);
+        setValidation(null);
       } finally {
         if (active) setLoading(false);
       }
@@ -82,7 +82,8 @@ export default function CheckoutPage() {
     return Object.values(form).every((x) => x.trim().length > 0);
   }, [form]);
 
-  const isCheckoutBlocked = !cart || cart.items.length === 0 || !validation?.isValid || !isFormValid;
+  const isCheckoutBlocked =
+    !cart || cart.items.length === 0 || !validation?.isValid || !isFormValid;
 
   async function handleSubmitOrder() {
     if (isCheckoutBlocked || !cart) return;
@@ -91,12 +92,23 @@ export default function CheckoutPage() {
     setMsg(null);
 
     try {
+      // na razie zostawiamy cartId, bo Twój backend checkoutOrder tego wymaga
       const order = await checkoutOrder({ cartId: cart.id });
-      clearCartId();
+
+      const paymentSession = await createStripeCheckoutSession(order.id);
+
       emitCartUpdated(0);
+
+      if (paymentSession.url) {
+        window.location.assign(paymentSession.url);
+        return;
+      }
+
       router.push(`/checkout/success?orderId=${order.id}`);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Nie udało się złożyć zamówienia.";
+      console.error(error);
+      const message =
+        error instanceof Error ? error.message : "Nie udało się złożyć zamówienia.";
       setMsg(message);
     } finally {
       setSubmitting(false);
@@ -115,7 +127,9 @@ export default function CheckoutPage() {
     return (
       <section className="mx-auto w-full max-w-4xl px-6 py-12">
         <Card className="space-y-4 p-6">
-          <p className="text-sm text-slate-300">Nie znaleziono koszyka do finalizacji zamówienia.</p>
+          <p className="text-sm text-slate-300">
+            Nie znaleziono koszyka do finalizacji zamówienia.
+          </p>
           <Link href="/products" className="text-sm text-primary hover:text-primary/80">
             Przejdź do produktów
           </Link>
@@ -132,7 +146,8 @@ export default function CheckoutPage() {
           Uzupełnij dane kontaktowe i kliknij „Zamów i zapłać”, aby utworzyć zamówienie z koszyka.
         </p>
       </div>
-{msg && (
+
+      {msg && (
         <div className="mb-6 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">
           {msg}
         </div>
@@ -143,6 +158,7 @@ export default function CheckoutPage() {
           Koszyk wymaga poprawek przed złożeniem zamówienia (np. brak produktu lub za duża ilość).
         </div>
       )}
+
       <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
         <div className="space-y-5 rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
           <div>
@@ -156,7 +172,7 @@ export default function CheckoutPage() {
           </div>
           <div>
             <label className="text-xs text-slate-400">Email</label>
-             <Input
+            <Input
               placeholder="anna@domain.pl"
               className="mt-2"
               value={form.email}
@@ -165,7 +181,7 @@ export default function CheckoutPage() {
           </div>
           <div>
             <label className="text-xs text-slate-400">Adres dostawy</label>
-           <Input
+            <Input
               placeholder="ul. Kwiatowa 12, Warszawa"
               className="mt-2"
               value={form.address}
@@ -185,6 +201,7 @@ export default function CheckoutPage() {
             />
           </div>
         </div>
+
         <div className="space-y-6">
           <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-300">
             <h2 className="text-base font-semibold text-white">Podsumowanie zamówienia</h2>
@@ -203,9 +220,15 @@ export default function CheckoutPage() {
               </div>
             </div>
           </div>
-          <Button className="w-full" disabled={submitting || isCheckoutBlocked} onClick={handleSubmitOrder}>
-            {submitting ? "Składam zamówienie..." : "Zamów i zapłać"}
-          </Button>
+
+         <Button
+  type="button"
+  className="w-full shadow-soft"
+  disabled={submitting || isCheckoutBlocked}
+  onClick={handleSubmitOrder}
+>
+  {submitting ? "Składam zamówienie..." : "Zamów i zapłać"}
+</Button>
 
           <Link href="/cart" className="text-xs text-slate-400 hover:text-white">
             ← Wróć do koszyka

@@ -9,19 +9,18 @@ export class ApiError extends Error {
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (!baseUrl) {
-    throw new ApiError("Brak NEXT_PUBLIC_API_BASE_URL w .env.local", 500);
-  }
+  if (!baseUrl) throw new ApiError("Brak NEXT_PUBLIC_API_BASE_URL w .env.local", 500);
 
   const url = `${baseUrl}${path}`;
   console.log("apiFetch ->", url);
 
+  const headers = new Headers(init.headers);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+
   const response = await fetch(url, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init.headers ?? {}),
-    },
+    credentials: "include",     // <<<<<< KLUCZ
+    headers,
     cache: "no-store",
   });
 
@@ -30,10 +29,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new ApiError(errorText || "Błąd API", response.status);
   }
 
-  // 204 No Content
-  if (response.status === 204) {
-    return undefined as T;
-  }
+  if (response.status === 204) return undefined as T;
 
   return (await response.json()) as T;
 }

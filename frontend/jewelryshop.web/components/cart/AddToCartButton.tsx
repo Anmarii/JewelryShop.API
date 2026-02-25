@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { getCart  } from "@/lib/api/carts";
+import { getCurrentCart  } from "@/lib/api/carts";
 import { getCartId } from "@/lib/cart/storage";
 import { addToCart, isCartConflictError } from "@/lib/cart/cartActions";
 
@@ -46,7 +46,7 @@ export function AddToCartButton({ productVariantId, availableQuantity }: Props) 
       }
 
       try {
-        const cart = await getCart(cartId);
+        const cart = await getCurrentCart();
         if (cancelled) return;
 
         const existingItem = cart.items.find((item) => item.productVariantId === productVariantId);

@@ -15,18 +15,65 @@ public class CartsController : ControllerBase
         _cartService = cartService;
     }
 
-    // POST /api/carts
-    [HttpPost]
-    public async Task<ActionResult<CartResponse>> CreateCart()
+    private const string CartCookieName = "cart_id";
+
+    private void SetCartCookie(Guid cartId)
     {
-        var cart = await _cartService.CreateCartAsync();
-        return CreatedAtAction(nameof(GetCart), new { cartId = cart.Id }, cart);
+        Response.Cookies.Append(
+            CartCookieName,
+            cartId.ToString(),
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,   // w DEV: jeśli API nie jest po HTTPS, cookie może nie działać przy cross-site
+                SameSite = SameSiteMode.Lax,
+                Expires = DateTimeOffset.UtcNow.AddDays(30),
+                Path = "/"
+            });
     }
 
-    // GET /api/carts/{cartId}
-    [HttpGet("{cartId:guid}")]
-    public async Task<ActionResult<CartResponse>> GetCart(Guid cartId)
+    private void DeleteCartCookie()
     {
+        Response.Cookies.Delete(CartCookieName, new CookieOptions
+        {
+            Path = "/",
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax
+        });
+    }
+
+    private bool TryGetCartIdFromCookie(out Guid cartId)
+    {
+        cartId = default;
+
+        if (!Request.Cookies.TryGetValue(CartCookieName, out var raw))
+            return false;
+
+        return Guid.TryParse(raw, out cartId);
+    }
+
+    /// <summary>
+    /// Zwraca cartId z cookie. Jeśli brak cookie, tworzy koszyk i ustawia cookie.
+    /// Używamy tego w endpointach, które muszą mieć koszyk (np. add item).
+    /// </summary>
+    private async Task<Guid> GetOrCreateCartIdAsync()
+    {
+        if (TryGetCartIdFromCookie(out var cartId))
+            return cartId;
+
+        var cart = await _cartService.CreateCartAsync();
+        SetCartCookie(cart.Id);
+        return cart.Id;
+    }
+
+    // GET /api/carts/current
+    [HttpGet("current")]
+    public async Task<ActionResult<CartResponse>> GetCurrentCart()
+    {
+        // opcja 1 (jak teraz): tworzy koszyk nawet przy samym wejściu na stronę
+        var cartId = await GetOrCreateCartIdAsync();
+
         try
         {
             var cart = await _cartService.GetCartAsync(cartId);
@@ -34,41 +81,23 @@ public class CartsController : ControllerBase
         }
         catch (CartNotFoundException)
         {
-            return NotFound(new { message = "Cart not found." });
+            // cookie było, ale koszyka nie ma w DB -> odtwórz i odśwież cookie
+            var cart = await _cartService.CreateCartAsync();
+            SetCartCookie(cart.Id);
+            return Ok(cart);
         }
     }
 
-    // DELETE /api/carts/{cartId}
-    [HttpDelete("{cartId:guid}")]
-    public async Task<IActionResult> DeleteCart(Guid cartId)
+    // POST /api/carts/current/items
+    [HttpPost("current/items")]
+    public async Task<ActionResult<CartResponse>> AddItemToCurrent([FromBody] AddCartItemRequest request)
     {
-        try
-        {
-            await _cartService.DeleteCartAsync(cartId);
-            return NoContent();
-        }
-        catch (CartNotFoundException)
-        {
-            return NotFound(new { message = "Cart not found." });
-        }
-        catch (CartConcurrencyException ex)
-        {
-            return Conflict(new { message = ex.Message, cartId = ex.CartId });
-        }
-    }
+        var cartId = await GetOrCreateCartIdAsync();
 
-    // POST /api/carts/{cartId}/items
-    [HttpPost("{cartId:guid}/items")]
-    public async Task<ActionResult<CartResponse>> AddItem(Guid cartId, [FromBody] AddCartItemRequest request)
-    {
         try
         {
             var cart = await _cartService.AddItemAsync(cartId, request);
             return Ok(cart);
-        }
-        catch (CartNotFoundException)
-        {
-            return NotFound(new { message = "Cart not found." });
         }
         catch (VariantNotFoundException)
         {
@@ -92,19 +121,26 @@ public class CartsController : ControllerBase
                 maxAdditional = ex.MaxAdditional
             });
         }
+        catch (CartNotFoundException)
+        {
+            // teoretycznie nie powinno się zdarzyć po GetOrCreateCartIdAsync, ale zostawiamy
+            return NotFound(new { message = "Cart not found." });
+        }
         catch (CartConcurrencyException ex)
         {
             return Conflict(new { message = ex.Message, cartId = ex.CartId });
         }
     }
 
-    // PUT /api/carts/{cartId}/items/{productVariantId}
-    [HttpPut("{cartId:guid}/items/{productVariantId:guid}")]
-    public async Task<ActionResult<CartResponse>> UpdateItemQuantity(
-        Guid cartId,
+    // PUT /api/carts/current/items/{productVariantId}
+    [HttpPut("current/items/{productVariantId:guid}")]
+    public async Task<ActionResult<CartResponse>> UpdateCurrentItemQuantity(
         Guid productVariantId,
         [FromBody] UpdateCartItemQuantityRequest request)
     {
+        if (!TryGetCartIdFromCookie(out var cartId))
+            return NotFound(new { message = "Cart cookie not found." });
+
         try
         {
             var cart = await _cartService.UpdateItemQuantityAsync(cartId, productVariantId, request);
@@ -140,10 +176,13 @@ public class CartsController : ControllerBase
         }
     }
 
-    // DELETE /api/carts/{cartId}/items/{productVariantId}
-    [HttpDelete("{cartId:guid}/items/{productVariantId:guid}")]
-    public async Task<ActionResult<CartResponse>> RemoveItem(Guid cartId, Guid productVariantId)
+    // DELETE /api/carts/current/items/{productVariantId}
+    [HttpDelete("current/items/{productVariantId:guid}")]
+    public async Task<ActionResult<CartResponse>> RemoveCurrentItem(Guid productVariantId)
     {
+        if (!TryGetCartIdFromCookie(out var cartId))
+            return NotFound(new { message = "Cart cookie not found." });
+
         try
         {
             var cart = await _cartService.RemoveItemAsync(cartId, productVariantId);
@@ -163,10 +202,13 @@ public class CartsController : ControllerBase
         }
     }
 
-    // POST /api/carts/{cartId}/validate
-    [HttpPost("{cartId:guid}/validate")]
-    public async Task<ActionResult<ValidateCartResponse>> ValidateCart(Guid cartId)
+    // POST /api/carts/current/validate
+    [HttpPost("current/validate")]
+    public async Task<ActionResult<ValidateCartResponse>> ValidateCurrentCart()
     {
+        if (!TryGetCartIdFromCookie(out var cartId))
+            return NotFound(new { message = "Cart cookie not found." });
+
         try
         {
             var result = await _cartService.ValidateCartAsync(cartId);
@@ -178,4 +220,31 @@ public class CartsController : ControllerBase
         }
     }
 
+    // DELETE /api/carts/current
+    // czyści koszyk + usuwa cookie
+    [HttpDelete("current")]
+    public async Task<IActionResult> DeleteCurrentCart()
+    {
+        if (!TryGetCartIdFromCookie(out var cartId))
+        {
+            DeleteCartCookie();
+            return NoContent();
+        }
+
+        try
+        {
+            await _cartService.DeleteCartAsync(cartId);
+        }
+        catch (CartNotFoundException)
+        {
+            // nic
+        }
+        catch (CartConcurrencyException ex)
+        {
+            return Conflict(new { message = ex.Message, cartId = ex.CartId });
+        }
+
+        DeleteCartCookie();
+        return NoContent();
+    }
 }

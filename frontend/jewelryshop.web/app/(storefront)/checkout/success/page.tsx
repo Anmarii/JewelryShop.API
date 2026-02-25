@@ -1,44 +1,44 @@
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
-
-type SuccessPageProps = {
-  searchParams?: {
-    orderId?: string;
-  };
+type Props = {
+  searchParams?: { orderId?: string };
 };
 
-export default function CheckoutSuccessPage({ searchParams }: SuccessPageProps) {
-  const orderId = searchParams?.orderId;
+export default function CheckoutSuccessPage({ searchParams }: Props) {
+  const orderId = searchParams?.orderId ?? "";
+
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-6 px-6 py-20 text-center">
-      <div className="rounded-full border border-primary/40 bg-primary/10 px-5 py-2 text-xs uppercase tracking-[0.3em] text-primary">
-        Sukces
-      </div>
-      <h1 className="text-3xl font-semibold text-white">Dziękujemy za zamówienie!</h1>
-      <p className="text-sm text-slate-300">
-        Zamówienie zostało utworzone poprawnie. Potwierdzenie wyślemy mailowo po wdrożeniu integracji.
-      </p>
-      {orderId && (
-        <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200">
-          Numer zamówienia (ID): <span className="font-mono text-primary">{orderId}</span>
+    <section className="mx-auto w-full max-w-4xl px-6 py-12">
+      <div className="relative overflow-hidden rounded-3xl border border-border bg-amazon-hero shadow-card">
+        <div className="pointer-events-none absolute inset-0 bg-leaf-pattern bg-repeat opacity-60 [background-size:240px_240px]" />
+        <div className="pointer-events-none absolute inset-0 bg-rain-sheen opacity-45 animate-rain-drift" />
+
+        <div className="relative p-10">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
+            <span className="h-2 w-2 rounded-full bg-accent" />
+            Zamówienie utworzone
+          </div>
+
+          <h1 className="mt-4 text-3xl font-semibold text-foreground">Dziękujemy!</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Twoje zamówienie zostało utworzone. {orderId ? `ID zamówienia: ${orderId}` : ""}
+          </p>
+
+          <div className="mt-6 flex gap-3">
+            <Link
+              href="/products"
+              className="rounded-xl border border-border bg-card px-4 py-2 text-sm text-foreground shadow-soft hover:opacity-95"
+            >
+              Wróć do produktów
+            </Link>
+            <Link
+              href="/cart"
+              className="rounded-xl bg-gold px-4 py-2 text-sm text-gold-foreground shadow-soft hover:opacity-95"
+            >
+              Zobacz koszyk
+            </Link>
+          </div>
         </div>
-      )}
-
-      <div className="flex flex-wrap gap-3">
-        {orderId ? (
-          <Link href={`/account/orders/${orderId}`}>
-            <Button>Zobacz szczegóły zamówienia</Button>
-          </Link>
-        ) : (
-          <Link href="/account/orders">
-            <Button>Przejdź do zamówień</Button>
-          </Link>
-        )}
-
-        <Link href="/products" className="text-sm text-primary hover:text-primary/80">
-          Kontynuuj zakupy
-        </Link>
       </div>
     </section>
   );

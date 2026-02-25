@@ -1,6 +1,6 @@
-import { apiFetch } from "./client";
+import { apiFetch } from "@/lib/api/client";
 
-/** ===================== TYPES ===================== */
+/** ===================== TYPES (w tym samym pliku) ===================== */
 
 export type CartItem = {
   productVariantId: string;
@@ -49,110 +49,43 @@ export type CartValidationItemResult = {
   isProductActive: boolean;
   currentUnitPrice: number;
   priceAtAdd?: number | null;
-  priceChanged: boolean;
   issues: CartValidationIssue[];
 };
 
 export type ValidateCartResponse = {
-  cartId: string;
   isValid: boolean;
-  hasWarnings: boolean;
+  hasWarnings?: boolean; // <= dodaj
   items: CartValidationItemResult[];
 };
 
-/** ===================== API CALLS ===================== */
+/** ===================== API (COOKIE-ONLY: /current/...) ===================== */
 
-// POST /api/carts
-export function createCart() {
-  return apiFetch<Cart>("/api/carts", { method: "POST" });
+export function getCurrentCart() {
+  return apiFetch<Cart>("/api/carts/current", { method: "GET" });
 }
 
-// GET /api/carts/{cartId}
-export function getCart(cartId: string) {
-  return apiFetch<Cart>(`/api/carts/${cartId}`, { method: "GET" });
+export function validateCurrentCart() {
+  return apiFetch<ValidateCartResponse>("/api/carts/current/validate", { method: "POST" });
 }
 
-// POST /api/carts/{cartId}/items
-export function addItem(cartId: string, request: AddCartItemRequest) {
-  // Guardy - żebyś od razu widziała błąd po stronie frontu, a nie “Variant not found”
-  if (!request?.productVariantId) {
-    throw Object.assign(new Error("addItem: productVariantId is required"), {
-      name: "ClientValidationError",
-      status: 0,
-      body: { message: "productVariantId is required" },
-    });
-  }
-  if (!Number.isFinite(request.quantity) || request.quantity < 1) {
-    throw Object.assign(new Error("addItem: quantity must be >= 1"), {
-      name: "ClientValidationError",
-      status: 0,
-      body: { message: "quantity must be >= 1" },
-    });
-  }
-
-  return apiFetch<Cart>(`/api/carts/${cartId}/items`, {
+export function addItemToCurrent(request: { productVariantId: string; quantity: number }) {
+  return apiFetch<Cart>("/api/carts/current/items", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      productVariantId: request.productVariantId,
-      quantity: request.quantity,
-    }),
+    body: JSON.stringify(request),
   });
 }
 
-// PUT /api/carts/{cartId}/items/{productVariantId}
-export function updateCartItemQuantity(cartId: string, productVariantId: string, quantity: number) {
-  if (!productVariantId) {
-    throw Object.assign(new Error("updateCartItemQuantity: productVariantId is required"), {
-      name: "ClientValidationError",
-      status: 0,
-      body: { message: "productVariantId is required" },
-    });
-  }
-  if (!Number.isFinite(quantity) || quantity < 1) {
-    throw Object.assign(new Error("updateCartItemQuantity: quantity must be >= 1"), {
-      name: "ClientValidationError",
-      status: 0,
-      body: { message: "quantity must be >= 1" },
-    });
-  }
-
+export function updateCurrentCartItemQuantity(productVariantId: string, quantity: number) {
   const body: UpdateCartItemQuantityRequest = { quantity };
 
-  return apiFetch<Cart>(`/api/carts/${cartId}/items/${productVariantId}`, {
+  return apiFetch<Cart>(`/api/carts/current/items/${productVariantId}`, {
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-    },
     body: JSON.stringify(body),
   });
 }
 
-// DELETE /api/carts/{cartId}/items/{productVariantId}
-export function removeCartItem(cartId: string, productVariantId: string) {
-  if (!productVariantId) {
-    throw Object.assign(new Error("removeCartItem: productVariantId is required"), {
-      name: "ClientValidationError",
-      status: 0,
-      body: { message: "productVariantId is required" },
-    });
-  }
-
-  return apiFetch<Cart>(`/api/carts/${cartId}/items/${productVariantId}`, {
+export function removeCurrentCartItem(productVariantId: string) {
+  return apiFetch<Cart>(`/api/carts/current/items/${productVariantId}`, {
     method: "DELETE",
-  });
-}
-
-// DELETE /api/carts/{cartId} (opcjonalnie)
-export function deleteCart(cartId: string) {
-  return apiFetch<void>(`/api/carts/${cartId}`, { method: "DELETE" });
-}
-
-// POST /api/carts/{cartId}/validate
-export function validateCart(cartId: string) {
-  return apiFetch<ValidateCartResponse>(`/api/carts/${cartId}/validate`, {
-    method: "POST",
   });
 }

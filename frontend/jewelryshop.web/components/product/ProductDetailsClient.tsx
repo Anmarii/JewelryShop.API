@@ -14,14 +14,9 @@ type Props = {
 export function ProductDetailsClient({ product }: Props) {
   const variants = product.variants ?? [];
 
-  const defaultVariant = useMemo<ProductVariant | undefined>(() => {
-    return variants[0];
-  }, [variants]);
-
+  const defaultVariant = useMemo<ProductVariant | undefined>(() => variants[0], [variants]);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | undefined>(defaultVariant);
 
-  // gdy produkt/variants się zmienią (np. nawigacja między slugami),
-  // ustaw domyślny wariant ponownie
   useEffect(() => {
     setSelectedVariant(defaultVariant);
   }, [defaultVariant]);
@@ -39,32 +34,113 @@ export function ProductDetailsClient({ product }: Props) {
     return "—";
   }, [selectedVariant, product.price, product.minPrice, product.maxPrice]);
 
+  const availableQty = selectedVariant?.quantity ?? 0;
+  const isInStock = availableQty > 0;
+
   return (
     <div className="space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold text-white">{product.name}</h1>
+      {/* HEADER */}
+      <header className="relative overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-card">
+        <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-55" />
 
-        {product.description && (
-          <p className="text-sm text-slate-300">{product.description}</p>
-        )}
+        <div className="relative space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
+              <span className="h-2 w-2 rounded-full bg-accent" />
+              Rainforest craft
+            </span>
 
-        <div className="text-lg text-primary">{displayPrice}</div>
+            {selectedVariant?.sku && (
+              <span className="rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
+                SKU: {selectedVariant.sku}
+              </span>
+            )}
+          </div>
+
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">{product.name}</h1>
+
+          {product.description && (
+            <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
+          )}
+
+          <div className="flex items-end justify-between gap-4">
+            <div className="text-2xl font-semibold text-gold">{displayPrice}</div>
+
+            {/* Stock status */}
+            <div className="text-right">
+              {isInStock ? (
+                <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-foreground backdrop-blur">
+                  <span className="h-2 w-2 rounded-full bg-accent" />
+                  {availableQty} dostępnych
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-2 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1 text-xs text-foreground backdrop-blur">
+                  <span className="h-2 w-2 rounded-full bg-destructive" />
+                  Brak na stanie
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </header>
 
-      <div className="space-y-3">
-        <h2 className="text-lg font-medium text-white">Warianty</h2>
-        <VariantSelector
-          variants={variants}
-          defaultVariantId={defaultVariant?.id}
-          onChange={(v) => setSelectedVariant(v)}
-        />
+      {/* VARIANTS */}
+      <div className="relative overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-soft">
+        <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-45" />
+
+        <div className="relative space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-medium text-foreground">Warianty</h2>
+
+            {selectedVariant && (
+              <span className="text-xs text-muted-foreground">
+                Wybrano:{" "}
+                <span className="font-medium text-foreground">
+                  {[
+                    selectedVariant.size,
+                    selectedVariant.material,
+                    selectedVariant.color,
+                  ]
+                    .filter(Boolean)
+                    .join(" / ") || "—"}
+                </span>
+              </span>
+            )}
+          </div>
+
+          <VariantSelector
+            variants={variants}
+            defaultVariantId={defaultVariant?.id}
+            onChange={(v) => setSelectedVariant(v)}
+          />
+
+          <div className="text-xs text-muted-foreground">
+            Tip: jeśli wariant jest niedostępny, wybierz inny rozmiar/kolor — ceny mogą się różnić.
+          </div>
+        </div>
       </div>
 
-      <div className="space-y-2">
-        <AddToCartButton
-          productVariantId={selectedVariant?.id}
-          availableQuantity={selectedVariant?.quantity ?? 0}
-        />
+      {/* ADD TO CART */}
+      <div className="relative overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-card">
+        <div className="pointer-events-none absolute inset-0 bg-rain-sheen opacity-35" />
+        <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-35" />
+
+        <div className="relative space-y-3">
+          <div className="text-sm text-muted-foreground">
+            Dodaj do koszyka i przejdź do finalizacji.
+          </div>
+
+          <AddToCartButton
+            productVariantId={selectedVariant?.id}
+            availableQuantity={availableQty}
+          />
+
+          {!selectedVariant && (
+            <div className="text-xs text-muted-foreground">
+              Wybierz wariant, aby dodać produkt do koszyka.
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

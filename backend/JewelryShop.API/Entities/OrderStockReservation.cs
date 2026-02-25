@@ -16,6 +16,7 @@ public class OrderStockReservation : BaseEntity
     public ProductVariant ProductVariant { get; set; } = null!;
 
     public int Quantity { get; set; }
+    public DateTime ReservedUntil { get; set; }
     public StockReservationStatus Status { get; set; } = StockReservationStatus.Reserved;
 }
 

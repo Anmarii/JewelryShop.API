@@ -2,7 +2,6 @@ using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Orders;
 using JewelryShop.API.Application.Services.Products;
 using JewelryShop.API.Data;
-using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,8 +14,7 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.LogTo(Console.WriteLine, LogLevel.Information);
 });
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-//Console.WriteLine("CS = " + builder.Configuration.GetConnectionString("DefaultConnection"));
+
 
 // Add services to the container.
 
@@ -24,8 +22,6 @@ builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
@@ -37,6 +33,7 @@ builder.Services.AddCors(options =>
         p.WithOrigins("http://localhost:3000")
          .AllowAnyHeader()
          .AllowAnyMethod()
+         .AllowCredentials()
     );
 });
 
@@ -56,7 +53,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseCors("DevCors");
 

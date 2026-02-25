@@ -1,6 +1,6 @@
 ﻿using JewelryShop.API.Application.DTOs.Common;
 using JewelryShop.API.Application.DTOs.Orders;
-using JewelryShop.API.Application.Services.Carts; // wyjątki koszyka + VariantNotFound itp. (jeśli tu trzymasz)
+using JewelryShop.API.Application.Services.Carts; // wyjątki koszyka + VariantNotFound itp.
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +11,9 @@ namespace JewelryShop.API.Application.Services.Orders;
 public class OrderService : IOrderService
 {
     private readonly AppDbContext _db;
+
+    // Ile minut trzymamy rezerwację na czas płatności (standard: 10–20 min)
+    private const int ReservationMinutes = 15;
 
     public OrderService(AppDbContext db)
     {
@@ -59,31 +62,34 @@ public class OrderService : IOrderService
                 var variant = cartItem.ProductVariant
                     ?? throw new VariantNotFoundException(cartItem.ProductVariantId);
 
-                // product must exist and be active at checkout time
                 if (variant.Product is null || !variant.Product.IsActive)
                     throw new InactiveProductException("Product is inactive.");
 
-                // inventory must exist (u Ciebie 1:1); brak traktujemy jak 0
                 var inventory = variant.InventoryItem;
                 if (inventory is null)
                     throw new NotEnoughStockException(variant.Id, cartItem.Quantity, available: 0, currentInCart: 0);
 
-                var available = inventory.Quantity;
+                // ---- LICZENIE AVAILABLE Z UWZGLĘDNIENIEM AKTYWNYCH REZERWACJI ----
+                var reserved = await GetActiveReservedQuantityAsync(variant.Id, now);
+                var available = inventory.Quantity - reserved;
 
                 if (available <= 0 || cartItem.Quantity > available)
-                    throw new NotEnoughStockException(variant.Id, cartItem.Quantity, available, currentInCart: 0);
-                // price snapshot at checkout moment
+                {
+                    throw new NotEnoughStockException(
+                        variant.Id,
+                        requested: cartItem.Quantity,
+                        available: Math.Max(available, 0),
+                        currentInCart: 0
+                    );
+                }
+
+                // ---- SNAPSHOT CENY + POZYCJA ORDERU ----
                 var unitPriceSnapshot = variant.Price;
                 var lineTotal = unitPriceSnapshot * cartItem.Quantity;
 
                 var orderItem = new OrderItem
                 {
                     ProductVariantId = variant.Id,
-
-                    // Jeśli masz w OrderItem takie pola, możesz je odkomentować:
-                    // ProductNameSnapshot = variant.Product.Name,
-                    // VariantAttributesSnapshot = BuildVariantAttributesSnapshot(variant),
-
                     ProductNameSnapshot = variant.Product.Name ?? "Unknown product",
                     VariantAttributesSnapshot = BuildVariantAttributesSnapshot(variant),
                     SkuSnapshot = variant.Sku ?? "N/A",
@@ -96,7 +102,20 @@ public class OrderService : IOrderService
 
                 order.Items.Add(orderItem);
 
-              
+                // ---- TU POWSTAJE REZERWACJA STOCKU NA CZAS PŁATNOŚCI ----
+                var reservation = new OrderStockReservation
+                {
+                    // najbezpieczniej: podpinasz nawigacją (EF ustawi FK)
+                    Order = order,
+                    ProductVariantId = variant.Id,
+                    Quantity = cartItem.Quantity,
+                    Status = StockReservationStatus.Reserved,
+                    ReservedUntil = DateTime.UtcNow.AddMinutes(ReservationMinutes),
+                    CreatedAt = now,
+                    UpdatedAt = null
+                };
+
+                order.StockReservations.Add(reservation);
             }
 
             order.TotalAmount = order.Items.Sum(i => i.LineTotalSnapshot);
@@ -104,8 +123,10 @@ public class OrderService : IOrderService
 
             _db.Orders.Add(order);
 
-            // simplest approach: delete cart after successful checkout
-            _db.Carts.Remove(cart);
+            // ❗Nie usuwamy koszyka przy PendingPayment.
+            // Klient może przerwać płatność i wrócić.
+            // Ewentualnie możesz dodać flagę "Frozen" / "CheckedOutAt" na koszyku.
+            // _db.Carts.Remove(cart);
 
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -145,7 +166,11 @@ public class OrderService : IOrderService
                 throw new OrderNotFoundException(orderId);
 
             if (order.Status is OrderStatus.Shipped or OrderStatus.Completed)
-                throw new OrderStatusChangeNotAllowedException(order.Id, order.Status.ToString(), OrderStatus.Cancelled.ToString());
+                throw new OrderStatusChangeNotAllowedException(
+                    order.Id,
+                    order.Status.ToString(),
+                    OrderStatus.Cancelled.ToString()
+                );
 
             if (order.Status == OrderStatus.Cancelled)
             {
@@ -153,18 +178,22 @@ public class OrderService : IOrderService
                 return MapOrder(order);
             }
 
+            // jeśli był Paid i już odjęłaś stock (w webhooku), to tu oddajesz
             if (order.Status == OrderStatus.Paid)
             {
                 foreach (var item in order.Items)
                 {
                     var variant = item.ProductVariant ?? throw new VariantNotFoundException(item.ProductVariantId);
                     var inventory = variant.InventoryItem ?? throw new NotEnoughStockException(variant.Id, item.Quantity, 0, 0);
+
                     inventory.Quantity += item.Quantity;
                     inventory.UpdatedAt = now;
                 }
             }
 
-            foreach (var reservation in order.StockReservations.Where(x => x.Status == StockReservationStatus.Reserved))
+            // zwolnij rezerwacje (jeśli jeszcze były Reserved)
+            foreach (var reservation in order.StockReservations
+                         .Where(x => x.Status == StockReservationStatus.Reserved))
             {
                 reservation.Status = StockReservationStatus.Released;
                 reservation.UpdatedAt = now;
@@ -185,7 +214,6 @@ public class OrderService : IOrderService
         }
     }
 
-
     public async Task<PagedResponse<OrderListItemResponse>> GetOrdersAsync(int page, int pageSize)
     {
         page = page < 1 ? 1 : page;
@@ -194,7 +222,7 @@ public class OrderService : IOrderService
         var query = _db.Orders.AsNoTracking();
 
         var totalItems = await query.CountAsync();
-        
+
         var items = await query
             .OrderByDescending(o => o.CreatedAt)
             .Skip((page - 1) * pageSize)
@@ -216,7 +244,6 @@ public class OrderService : IOrderService
             Page = page,
             PageSize = pageSize,
             TotalItems = totalItems
-            
         };
     }
 
@@ -231,6 +258,19 @@ public class OrderService : IOrderService
             .Include(o => o.Items)
                 .ThenInclude(i => i.ProductVariant)
             .FirstOrDefaultAsync(o => o.Id == orderId);
+    }
+
+    private async Task<int> GetActiveReservedQuantityAsync(Guid variantId, DateTime now)
+    {
+        // Suma aktywnych rezerwacji, które jeszcze nie wygasły
+        var reserved = await _db.OrderStockReservations
+            .Where(r =>
+                r.ProductVariantId == variantId &&
+                r.Status == StockReservationStatus.Reserved &&
+                r.ReservedUntil > now)
+            .SumAsync(r => (int?)r.Quantity);
+
+        return reserved ?? 0;
     }
 
     private static OrderDetailsResponse MapOrder(Order order)
@@ -259,7 +299,6 @@ public class OrderService : IOrderService
         };
     }
 
-    // Jeśli masz w ProductVariant pola Size/Material/Color i trzymasz je w snapshot:
     private static string BuildVariantAttributesSnapshot(ProductVariant v)
     {
         var parts = new List<string>();

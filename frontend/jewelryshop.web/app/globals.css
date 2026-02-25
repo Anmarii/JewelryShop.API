@@ -3,23 +3,70 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  /* Light */
+  --background: 140 32% 96%;
+  --foreground: 166 52% 12%;
+
+  --card: 140 30% 98%;
+  --card-foreground: 166 52% 12%;
+
+  --popover: 140 30% 98%;
+  --popover-foreground: 166 52% 12%;
+
+  --border: 150 22% 82%;
+  --input: 150 22% 78%;
+  --ring: 160 62% 34%;
+
+  --primary: 160 62% 34%;
+  --primary-foreground: 140 30% 98%;
+
+  --secondary: 44 42% 90%;
+  --secondary-foreground: 166 52% 14%;
+
+  --muted: 145 24% 92%;
+  --muted-foreground: 166 18% 34%;
+
+  --accent: 132 58% 38%;
+  --accent-foreground: 140 30% 98%;
+
+  --destructive: 0 78% 52%;
+  --destructive-foreground: 0 0% 100%;
 }
 
-body {
-font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+.dark {
+  /* Dark "Amazon night" — nie musi być ponuro: to ma być głęboka dżungla */
+  --background: 166 52% 8%;
+  --foreground: 140 30% 96%;
+
+  --card: 166 46% 10%;
+  --card-foreground: 140 30% 96%;
+
+  --popover: 166 46% 10%;
+  --popover-foreground: 140 30% 96%;
+
+  --border: 160 20% 22%;
+  --input: 160 20% 22%;
+  --ring: 160 62% 40%;
+
+  --primary: 160 62% 40%;
+  --primary-foreground: 166 52% 8%;
+
+  --secondary: 44 22% 18%;
+  --secondary-foreground: 140 30% 96%;
+
+  --muted: 166 30% 14%;
+  --muted-foreground: 150 18% 78%;
+
+  --accent: 132 58% 44%;
+  --accent-foreground: 166 52% 8%;
+
+  --destructive: 0 72% 46%;
+  --destructive-foreground: 0 0% 100%;
 }
 
-* {
-  @apply border-border;
-}
-
-
-  ::-webkit-scrollbar {
-  width: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 999px;
+/* To mapuje shadcn tokeny na Tailwind utilities typu bg-background */
+@layer base {
+  body {
+    @apply bg-background text-foreground;
+  }
 }
