@@ -26,8 +26,8 @@ export default async function ProductsPage({ searchParams }: Props) {
 
   if (hasError || !data) {
     return (
-      <section className="mx-auto w-full max-w-6xl px-6 py-12">
-        <div className="rounded-3xl border border-red-500/40 bg-red-500/10 p-6 text-sm text-red-200">
+      <section className="mx-auto w-full max-w-6xl px-6 py-16 md:py-24">
+        <div className="rounded-3xl bg-white/70 p-6 text-sm text-zinc-800 shadow-sm ring-1 ring-red-500/20">
           Nie udało się pobrać listy produktów. Sprawdź konfigurację API.
         </div>
       </section>
@@ -38,22 +38,22 @@ export default async function ProductsPage({ searchParams }: Props) {
   const nextHref = `/products?page=${Math.min(data.totalPages, data.page + 1)}&pageSize=${data.pageSize}`;
 
   const Pager = (
-    <div className="flex items-center justify-between gap-4">
-      <div className="text-sm text-slate-300">
-        Strona <span className="font-semibold text-white">{data.page}</span> /{" "}
-        <span className="font-semibold text-white">{Math.max(1, data.totalPages)}</span>
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="text-sm text-zinc-600">
+        Strona <span className="font-medium text-zinc-900">{data.page}</span> /{" "}
+        <span className="font-medium text-zinc-900">{Math.max(1, data.totalPages)}</span>
       </div>
 
       <div className="flex items-center gap-2">
         {data.hasPrevious ? (
           <Link
             href={prevHref}
-            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white hover:bg-white/10"
+            className="inline-flex items-center justify-center rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-[#9a7b4f]/40"
           >
             ← Poprzednia
           </Link>
         ) : (
-          <span className="cursor-not-allowed rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-500">
+          <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full bg-zinc-200 px-4 py-2 text-sm font-medium text-zinc-500">
             ← Poprzednia
           </span>
         )}
@@ -61,12 +61,12 @@ export default async function ProductsPage({ searchParams }: Props) {
         {data.hasNext ? (
           <Link
             href={nextHref}
-            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white hover:bg-white/10"
+            className="inline-flex items-center justify-center rounded-full bg-white/70 px-4 py-2 text-sm font-medium text-zinc-900 shadow-sm ring-1 ring-black/5 transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#9a7b4f]/40"
           >
             Następna →
           </Link>
         ) : (
-          <span className="cursor-not-allowed rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-500">
+          <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full bg-zinc-200 px-4 py-2 text-sm font-medium text-zinc-500">
             Następna →
           </span>
         )}
@@ -75,26 +75,33 @@ export default async function ProductsPage({ searchParams }: Props) {
   );
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 py-12">
-      <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-white">Produkty</h1>
-        <p className="text-sm text-slate-300">
+    <section className="mx-auto w-full max-w-6xl px-6 py-16 md:py-24">
+      {/* Header */}
+      <div className="mb-10 space-y-3">
+        <h1 className="text-4xl font-semibold tracking-tight text-zinc-900 md:text-5xl">
+          Produkty
+        </h1>
+        <p className="max-w-2xl text-base leading-7 text-zinc-600">
           Wybierz spośród starannie przygotowanych kolekcji, dopasowanych do codziennych i wyjątkowych okazji.
         </p>
       </div>
 
-      {/* PAGINACJA GÓRA */}
-      <div className="mb-6">{Pager}</div>
+      {/* Pager top */}
+      <div className="mb-8 rounded-3xl bg-white/60 p-4 shadow-sm ring-1 ring-black/5">
+        {Pager}
+      </div>
 
-      {/* LISTA */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      {/* Grid */}
+      <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
         {data.items.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
       </div>
 
-      {/* PAGINACJA DÓŁ */}
-      <div className="mt-8">{Pager}</div>
+      {/* Pager bottom */}
+      <div className="mt-10 rounded-3xl bg-white/60 p-4 shadow-sm ring-1 ring-black/5">
+        {Pager}
+      </div>
     </section>
   );
 }

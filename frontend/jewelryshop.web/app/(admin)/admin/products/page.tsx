@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { Card } from "@/components/ui/card";
 
-const const products = [
+const products = [
   { id: "1", name: "Naszyjnik Aura", sku: "NA-2025", status: "Aktywny" },
   { id: "2", name: "Bransoletka Lumi", sku: "BL-2025", status: "Aktywny" },
 ];

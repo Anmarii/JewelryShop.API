@@ -1,4 +1,5 @@
 ﻿using JewelryShop.API.Entities;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace JewelryShop.API.Data
@@ -17,6 +18,10 @@ namespace JewelryShop.API.Data
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
         public DbSet<OrderStockReservation> OrderStockReservations => Set<OrderStockReservation>();
         public DbSet<ProcessedWebhookEvent> ProcessedWebhookEvents => Set<ProcessedWebhookEvent>();
+        public DbSet<Payment> Payments => Set<Payment>();
+        public DbSet<AppUser> Users => Set<AppUser>();
+
+
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -40,6 +45,7 @@ namespace JewelryShop.API.Data
             modelBuilder.Entity<CartItem>()
     .Property(x => x.UnitPrice)
     .HasColumnType("numeric(18,2)");
+
             modelBuilder.Entity<Order>(b =>
             {
                 b.HasMany(o => o.Items)
@@ -58,6 +64,7 @@ namespace JewelryShop.API.Data
                 b.Property(x => x.UnitPriceSnapshot).HasColumnType("numeric(18,2)");
                 b.Property(x => x.LineTotalSnapshot).HasColumnType("numeric(18,2)");
             });
+
             modelBuilder.Entity<OrderStockReservation>(b =>
             {
                 b.HasOne(r => r.Order)
@@ -73,10 +80,32 @@ namespace JewelryShop.API.Data
                 b.HasIndex(r => new { r.OrderId, r.ProductVariantId }).IsUnique();
             });
 
-            modelBuilder.Entity<ProcessedWebhookEvent>(b =>
-            {
-                b.HasIndex(x => x.StripeEventId).IsUnique();
-            });
+            modelBuilder.Entity<Payment>()
+                  .HasIndex(p => new { p.Provider, p.ProviderSessionId });
+
+            modelBuilder.Entity<Payment>()
+                .HasIndex(p => new { p.Provider, p.ProviderPaymentId });
+
+            
+
+            modelBuilder.Entity<ProcessedWebhookEvent>()
+                .HasIndex(x => x.StripeEventId)
+                .IsUnique();
+
+            modelBuilder.Entity<AppUser>()
+    .HasIndex(u => u.Email)
+    .IsUnique();
+
+            modelBuilder.Entity<Order>()
+                .HasOne(o => o.User)
+                .WithMany()
+                .HasForeignKey(o => o.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.CustomerEmail)
+                .HasMaxLength(256)
+                .IsRequired();
 
         }
 

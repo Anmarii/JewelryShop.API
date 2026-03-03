@@ -1,9 +1,10 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace JewelryShop.API.Application.DTOs.Orders;
+    namespace JewelryShop.API.Application.DTOs.Orders;
 
 public class CheckoutOrderRequest
 {
-    [Required]
-    public Guid CartId { get; set; }
+    public string CustomerEmail { get; set; } = null!;
+    public string? CustomerName { get; set; }
 }
+

@@ -8,27 +8,30 @@ import { CART_UPDATED_EVENT, type CartUpdatedDetail } from "@/lib/cart/events";
 
 export function CartNavLink() {
   const [qty, setQty] = useState<number>(0);
+useEffect(() => {
+  let cancelled = false;
 
-  async function refreshFromApi() {
-    try {
-      const cart = await getCurrentCart();
-      setQty(cart.totalQuantity ?? 0);
-    } catch {
-      setQty(0);
-    }
-  }
+    void getCurrentCart()
+      .then((cart) => {
+        if (!cancelled) setQty(cart.totalQuantity ?? 0);
+      })
+      .catch(() => {
+        if (!cancelled) setQty(0);
+      });
 
-  useEffect(() => {
-    refreshFromApi();
-
+  
     const handler = (e: Event) => {
       const ce = e as CustomEvent<CartUpdatedDetail>;
-      if (typeof ce.detail?.totalQuantity === "number") setQty(ce.detail.totalQuantity);
-      else refreshFromApi();
+     if (typeof ce.detail?.totalQuantity === "number") {
+        setQty(ce.detail.totalQuantity);
+      }
     };
 
     window.addEventListener(CART_UPDATED_EVENT, handler);
-    return () => window.removeEventListener(CART_UPDATED_EVENT, handler);
+     return () => {
+      cancelled = true;
+      window.removeEventListener(CART_UPDATED_EVENT, handler);
+    };
   }, []);
 
   return (
@@ -41,8 +44,7 @@ export function CartNavLink() {
       <span className="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-border bg-gold px-2 text-xs font-semibold text-gold-foreground shadow-soft">
         {qty}
 
-        {/* subtelny “glow” przy hover */}
-        <span className="pointer-events-none absolute inset-0 -z-10 rounded-full opacity-0 blur-md transition-opacity group-hover:opacity-100 bg-[rgba(16,185,129,0.25)]" />
+        <span className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-[rgba(16,185,129,0.25)] opacity-0 blur-md transition-opacity group-hover:opacity-100" />
       </span>
     </Link>
   );

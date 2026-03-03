@@ -6,14 +6,14 @@
     public string? ProductSlug { get; set; }
     public string? MainImageUrl { get; set; }
 
-    public string? SkuSnapshot { get; set; }
+    public string? Sku { get; set; }
 
     public int Quantity { get; set; }
     public int AvailableQuantity { get; set; }
     public bool IsActive { get; set; }
 
-    public decimal UnitPriceSnapshot { get; set; }
-    public decimal LineTotalSnapshot { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal LineTotal { get; set; }
 }
 
 

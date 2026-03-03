@@ -1,59 +1,23 @@
 import { apiFetch } from "@/lib/api/client";
 
 export type CheckoutOrderRequest = {
-  cartId: string;
+  customerEmail: string;
+  customerName?: string | null;
 };
 
-export type OrderItem = {
-  productVariantId: string;
-  skuSnapshot: string;
-  quantity: number;
-  unitPriceSnapshot: number;
-  lineTotalSnapshot: number;
-};
-
-export type OrderDetails = {
+export type OrderDetailsResponse = {
   id: string;
   status: string;
   currency: string;
   totalAmount: number;
   totalQuantity: number;
   createdAt: string;
-  items: OrderItem[];
+  items: any[];
 };
 
-export type OrderListItem = {
-  id: string;
-  status: string;
-  currency: string;
-  totalAmount: number;
-  totalQuantity: number;
-  createdAt: string;
-};
-
-export type PagedResponse<T> = {
-  items: T[];
-  page: number;
-  pageSize: number;
-  totalItems: number;
-  totalPages?: number;
-  hasNext?: boolean;
-  hasPrevious?: boolean;
-};
-
-export async function checkoutOrder(request: CheckoutOrderRequest) {
-  return apiFetch<OrderDetails>("/api/orders/checkout", {
+export async function checkoutOrder(req: CheckoutOrderRequest) {
+  return apiFetch<OrderDetailsResponse>("/api/orders/checkout", {
     method: "POST",
-    body: JSON.stringify(request),
+    body: JSON.stringify(req),
   });
-}
-
-export async function getOrders(page = 1, pageSize = 12) {
-  return apiFetch<PagedResponse<OrderListItem>>(
-    `/api/orders?page=${page}&pageSize=${pageSize}`,
-  );
-}
-
-export async function getOrderById(id: string) {
-  return apiFetch<OrderDetails>(`/api/orders/${id}`);
 }

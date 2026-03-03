@@ -1,5 +1,7 @@
-﻿using JewelryShop.API.Application.DTOs.Products;
+﻿using JewelryShop.API.Application.Auth;
+using JewelryShop.API.Application.DTOs.Products;
 using JewelryShop.API.Application.Services.Products;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
@@ -14,6 +16,7 @@ public class VariantsController : ControllerBase
     }
 
     [HttpPut("{variantId:guid}")]
+    [Authorize(Roles =AuthRoles.Admin)]
     public async Task<ActionResult<ProductVariantResponse>> UpdateVariant(Guid variantId, [FromBody] UpdateProductVariantRequest request)
     {
         var updated = await _productService.UpdateVariantAsync(variantId, request);
@@ -25,6 +28,7 @@ public class VariantsController : ControllerBase
     }
 
     [HttpPut("{variantId:guid}/inventory")]
+    [Authorize(Roles = AuthRoles.Admin)]
     public async Task<ActionResult<ProductVariantResponse>> UpdateInventory(Guid variantId, [FromBody] UpdateInventoryRequest request)
     {
         var updated = await _productService.UpdateInventoryAsync(variantId, request);

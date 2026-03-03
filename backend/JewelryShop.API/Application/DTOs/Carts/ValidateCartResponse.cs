@@ -16,7 +16,10 @@ public sealed class ValidateCartResponse
 public sealed class CartValidationItemResult
 {
     public Guid ProductVariantId { get; set; }
-
+    public string? ProductName { get; set; }
+    public string? ProductSlug { get; set; }
+    public string? MainImageUrl { get; set; }
+    public string? Sku { get; set; }
     public int RequestedQuantity { get; set; }
     public int AvailableQuantity { get; set; }
 

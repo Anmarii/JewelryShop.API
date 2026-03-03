@@ -1,26 +1,63 @@
-﻿using JewelryShop.API.Application.DTOs.Common;
+﻿using JewelryShop.API.Application.Auth;
 using JewelryShop.API.Application.DTOs.Orders;
 using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Orders;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Stripe.Climate;
+
+namespace JewelryShop.API.Controllers;
+
+
+
 
 [ApiController]
 [Route("api/orders")]
 public class OrdersController : ControllerBase
 {
-    private readonly IOrderService _orderService;
+    private readonly IOrderService _orders;
 
-    public OrdersController(IOrderService orderService)
+    public OrdersController(IOrderService orders)
     {
-        _orderService = orderService;
+        _orders = orders;
     }
 
+    private const string CartCookieName = "cart_id";
+
+    private bool TryGetCartIdFromCookie(out Guid cartId)
+    {
+        cartId = default;
+        if (!Request.Cookies.TryGetValue(CartCookieName, out var raw)) return false;
+        return Guid.TryParse(raw, out cartId);
+    }
+
+    private Guid? GetCurrentUserIdOrNull()
+    {
+        var raw = User.FindFirst("sub")?.Value;
+        return Guid.TryParse(raw, out var id) ? id : null;
+    }
+
+    [HttpGet("public/{orderId:guid}")]
+    [AllowAnonymous]
+    public async Task<ActionResult<OrderDetailsResponse>> GetPublic(Guid orderId, [FromQuery] string token)
+    {
+        var order = await _orders.GetOrderPublicAsync(orderId, token);
+        if (order is null) return NotFound();
+        return Ok(order);
+    }
+
+    // POST /api/orders/checkout  (guest allowed)
     [HttpPost("checkout")]
+    [AllowAnonymous]
     public async Task<ActionResult<OrderDetailsResponse>> Checkout([FromBody] CheckoutOrderRequest request)
     {
+        if (!TryGetCartIdFromCookie(out var cartId))
+            return NotFound(new { message = "Cart cookie not found." });
+
         try
         {
-            var created = await _orderService.CheckoutAsync(request);
+            var userId = GetCurrentUserIdOrNull(); // null => guest
+            var created = await _orders.CheckoutAsync(cartId, userId, request);
             return CreatedAtAction(nameof(GetById), new { orderId = created.Id }, created);
         }
         catch (CartNotFoundException)
@@ -47,54 +84,30 @@ public class OrdersController : ControllerBase
                 Detail = ex.Message,
                 Status = StatusCodes.Status409Conflict,
                 Extensions =
-        {
-            ["variantId"] = ex.VariantId,
-            ["requested"] = ex.Requested,
-            ["available"] = ex.Available,
-            ["maxAdditional"] = ex.MaxAdditional
-        }
+                {
+                    ["variantId"] = ex.VariantId,
+                    ["requested"] = ex.Requested,
+                    ["available"] = ex.Available,
+                    ["maxAdditional"] = ex.MaxAdditional
+                }
             });
         }
     }
 
+    // GET /api/orders/{id}  (only owner or admin)
     [HttpGet("{orderId:guid}")]
+    [Authorize]
     public async Task<ActionResult<OrderDetailsResponse>> GetById(Guid orderId)
     {
-        var order = await _orderService.GetOrderAsync(orderId);
-        if (order is null)
-            return NotFound();
+        var raw = User.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(raw, out var userId))
+            return Unauthorized();
+
+        var isAdmin = User.IsInRole(AuthRoles.Admin);
+
+        var order = await _orders.GetOrderForUserAsync(orderId, userId, isAdmin);
+        if (order is null) return NotFound();
 
         return Ok(order);
-    }
-
-    [HttpGet]
-    public async Task<ActionResult<PagedResponse<OrderListItemResponse>>> GetOrders(
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 12)
-    {
-        var result = await _orderService.GetOrdersAsync(page, pageSize);
-        return Ok(result);
-    }
-
-    [HttpPost("{orderId:guid}/cancel")]
-    public async Task<ActionResult<OrderDetailsResponse>> Cancel(Guid orderId)
-    {
-        try
-        {
-            var updated = await _orderService.CancelOrderAsync(orderId);
-            return Ok(updated);
-        }
-        catch (OrderNotFoundException)
-        {
-            return NotFound(new { message = "Order not found." });
-        }
-        catch (VariantNotFoundException)
-        {
-            return NotFound(new { message = "Variant not found." });
-        }
-        catch (OrderStatusChangeNotAllowedException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
     }
 }

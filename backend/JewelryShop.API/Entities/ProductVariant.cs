@@ -1,4 +1,6 @@
-﻿namespace JewelryShop.API.Entities
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace JewelryShop.API.Entities
 {
     public class ProductVariant : BaseEntity
     {
@@ -9,7 +11,8 @@
         public string? Material { get; set; }
         public string? Color { get; set; }
 
-        public string? Sku { get; set; }
+        [MaxLength(128)]
+        public string Sku { get; set; } = null!;
 
         public decimal Price { get; set; }
 

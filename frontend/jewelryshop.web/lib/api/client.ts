@@ -1,7 +1,9 @@
 export class ApiError extends Error {
   status: number;
+
   constructor(message: string, status: number) {
     super(message);
+    this.name = "ApiError";
     this.status = status;
   }
 }
@@ -17,19 +19,30 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
-  const response = await fetch(url, {
-    ...init,
-    credentials: "include",     // <<<<<< KLUCZ
-    headers,
-    cache: "no-store",
-  });
+  console.log("[apiFetch] url =", url);
+  console.log("[apiFetch] init =", init);
+
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      ...init,
+      credentials: "include", // cookie
+      headers,
+      cache: "no-store",
+    });
+  } catch (e) {
+    console.error("[apiFetch] FAILED", { url, init, error: e });
+    throw e;
+  }
 
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await response.text().catch(() => "");
     throw new ApiError(errorText || "Błąd API", response.status);
   }
 
   if (response.status === 204) return undefined as T;
 
+  // jeśli czasem dostajesz nie-JSON (np. text/plain), to tu by trzeba rozróżniać
   return (await response.json()) as T;
 }

@@ -2,6 +2,13 @@
 import { addItemToCurrent, type Cart } from "@/lib/api/carts";
 import { emitCartUpdated } from "@/lib/cart/events";
 
+type CartConflictPayload = {
+  message?: string;
+  available?: number;
+  currentInCart?: number;
+  maxAdditional?: number;
+};
+
 export class CartConflictError extends Error {
   available?: number;
   currentInCart?: number;
@@ -19,13 +26,13 @@ export class CartConflictError extends Error {
 export function isCartConflictError(e: unknown): e is CartConflictError {
   return (
     e instanceof CartConflictError ||
-    (typeof e === "object" && e != null && (e as any).name === "CartConflictError")
+    (typeof e === "object" && e != null && "name" in e && (e as { name?: string }).name === "CartConflictError")
   );
 }
 
-function tryParseApiJson(message: string): any | null {
+function tryParseApiJson(message: string): CartConflictPayload | null {
   try {
-    return JSON.parse(message);
+    return JSON.parse(message) as CartConflictPayload;
   } catch {
     return null;
   }
@@ -37,9 +44,11 @@ export async function addToCart(productVariantId: string, quantity: number): Pro
     const cart = await addItemToCurrent({ productVariantId, quantity });
     emitCartUpdated(cart.totalQuantity);
     return cart;
-  } catch (e: any) {
-    // apiFetch rzuca ApiError z message = response.text()
-    const payload = typeof e?.message === "string" ? tryParseApiJson(e.message) : null;
+  } catch (e: unknown) {
+    const payload =
+      typeof e === "object" && e !== null && "message" in e && typeof e.message === "string"
+        ? tryParseApiJson(e.message)
+        : null;
 
     // Twoje API przy NotEnoughStockException zwraca: { message, available, currentInCart, maxAdditional }
     if (payload && (payload.available !== undefined || payload.maxAdditional !== undefined)) {

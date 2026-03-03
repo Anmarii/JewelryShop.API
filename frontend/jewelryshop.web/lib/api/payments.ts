@@ -1,16 +1,14 @@
 import { apiFetch } from "@/lib/api/client";
 
-export type CreateStripeCheckoutSessionRequest = {
-  orderId: string;
+export type PaymentProvider = "Stripe" | "PayPal";
+
+export type StartPaymentResponse = {
+  redirectUrl: string;
 };
 
-export type CreateStripeCheckoutSessionResponse = {
-  url: string;
-};
-
-export async function createStripeCheckoutSession(orderId: string) {
-  return apiFetch<CreateStripeCheckoutSessionResponse>("/api/payments/stripe/checkout-session", {
+export async function startPayment(orderId: string, provider: PaymentProvider = "Stripe") {
+  return apiFetch<StartPaymentResponse>("/api/payments/start", {
     method: "POST",
-    body: JSON.stringify({ orderId } satisfies CreateStripeCheckoutSessionRequest),
+    body: JSON.stringify({ orderId, provider }),
   });
 }

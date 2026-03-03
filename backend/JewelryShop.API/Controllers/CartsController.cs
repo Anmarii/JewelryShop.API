@@ -71,20 +71,33 @@ public class CartsController : ControllerBase
     [HttpGet("current")]
     public async Task<ActionResult<CartResponse>> GetCurrentCart()
     {
-        // opcja 1 (jak teraz): tworzy koszyk nawet przy samym wejściu na stronę
-        var cartId = await GetOrCreateCartIdAsync();
+        if (!TryGetCartIdFromCookie(out var cartId))
+        {
+            // nie tworzymy w DB
+            return Ok(new CartResponse
+            {
+                Id = Guid.Empty,
+                Items = new(),
+                Total = 0m,
+                TotalQuantity = 0
+            });
+        }
 
         try
         {
-            var cart = await _cartService.GetCartAsync(cartId);
-            return Ok(cart);
+            return Ok(await _cartService.GetCartAsync(cartId));
         }
         catch (CartNotFoundException)
         {
-            // cookie było, ale koszyka nie ma w DB -> odtwórz i odśwież cookie
-            var cart = await _cartService.CreateCartAsync();
-            SetCartCookie(cart.Id);
-            return Ok(cart);
+            // cookie było, ale koszyk zniknął → usuń cookie i zwróć pusty
+            DeleteCartCookie();
+            return Ok(new CartResponse
+            {
+                Id = Guid.Empty,
+                Items = new(),
+                Total = 0m,
+                TotalQuantity = 0
+            });
         }
     }
 
@@ -244,6 +257,13 @@ public class CartsController : ControllerBase
             return Conflict(new { message = ex.Message, cartId = ex.CartId });
         }
 
+        DeleteCartCookie();
+        return NoContent();
+    }
+
+    [HttpPost("forget")]
+    public IActionResult ForgetCartCookie()
+    {
         DeleteCartCookie();
         return NoContent();
     }

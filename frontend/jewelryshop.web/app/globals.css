@@ -3,38 +3,76 @@
 @tailwind utilities;
 
 :root {
-  /* Light */
-  --background: 140 32% 96%;
-  --foreground: 166 52% 12%;
+  /* Quiet Luxury — Light (domyślne) */
+  --background: 40 30% 97%;
+  --foreground: 240 10% 12%;
 
-  --card: 140 30% 98%;
-  --card-foreground: 166 52% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 12%;
 
-  --popover: 140 30% 98%;
-  --popover-foreground: 166 52% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 12%;
 
-  --border: 150 22% 82%;
-  --input: 150 22% 78%;
-  --ring: 160 62% 34%;
+  --border: 30 14% 86%;
+  --input: 30 14% 86%;
+  --ring: 46 65% 48%;
 
-  --primary: 160 62% 34%;
-  --primary-foreground: 140 30% 98%;
+  --primary: 240 10% 12%;
+  --primary-foreground: 40 30% 97%;
 
-  --secondary: 44 42% 90%;
-  --secondary-foreground: 166 52% 14%;
+  --secondary: 36 22% 92%;
+  --secondary-foreground: 240 10% 12%;
 
-  --muted: 145 24% 92%;
-  --muted-foreground: 166 18% 34%;
+  --muted: 36 18% 94%;
+  --muted-foreground: 240 4% 40%;
 
-  --accent: 132 58% 38%;
-  --accent-foreground: 140 30% 98%;
+  --accent: 46 65% 48%;
+  --accent-foreground: 30 30% 10%;
 
-  --destructive: 0 78% 52%;
+  --destructive: 0 72% 50%;
   --destructive-foreground: 0 0% 100%;
+
+  /* brand tokens */
+  --gold: 46 65% 48%;
+  --gold-foreground: 30 30% 10%;
 }
 
 .dark {
-  /* Dark "Amazon night" — nie musi być ponuro: to ma być głęboka dżungla */
+  /* Quiet Luxury — Dark */
+  --background: 240 10% 6%;
+  --foreground: 40 30% 96%;
+
+  --card: 240 10% 9%;
+  --card-foreground: 40 30% 96%;
+
+  --popover: 240 10% 9%;
+  --popover-foreground: 40 30% 96%;
+
+  --border: 240 6% 18%;
+  --input: 240 6% 18%;
+  --ring: 46 65% 52%;
+
+  --primary: 40 30% 96%;
+  --primary-foreground: 240 10% 6%;
+
+  --secondary: 240 6% 14%;
+  --secondary-foreground: 40 30% 96%;
+
+  --muted: 240 6% 14%;
+  --muted-foreground: 240 4% 70%;
+
+  --accent: 46 65% 52%;
+  --accent-foreground: 240 10% 6%;
+
+  --destructive: 0 62% 42%;
+  --destructive-foreground: 0 0% 100%;
+
+  --gold: 46 65% 52%;
+  --gold-foreground: 240 10% 6%;
+}
+
+/* Opcjonalny theme: Twoja "Amazon night jungle" (nie jako .dark) */
+.theme-jungle {
   --background: 166 52% 8%;
   --foreground: 140 30% 96%;
 
@@ -62,9 +100,12 @@
 
   --destructive: 0 72% 46%;
   --destructive-foreground: 0 0% 100%;
+
+  --gold: 46 100% 55%;
+  --gold-foreground: 30 100% 12%;
 }
 
-/* To mapuje shadcn tokeny na Tailwind utilities typu bg-background */
+/* mapowanie shadcn tokenów na tailwind utilities typu bg-background */
 @layer base {
   body {
     @apply bg-background text-foreground;

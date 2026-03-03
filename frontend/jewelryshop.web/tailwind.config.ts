@@ -1,3 +1,4 @@
+import tailwindcssAnimate from "tailwindcss-animate";
 import type { Config } from "tailwindcss";
 
 const svgToDataUri = (svg: string) =>
@@ -13,51 +14,46 @@ const config: Config = {
     container: { center: true, padding: "1rem", screens: { "2xl": "1280px" } },
     extend: {
       colors: {
-        border: "hsl(155 30% 25%)",
-        input: "hsl(155 30% 25%)",
-        ring: "hsl(145 85% 50%)",
-
-        background: "hsl(155 55% 6%)",
-        foreground: "hsl(145 80% 92%)",
+        // shadcn tokens (kontrolowane przez globals.css)
+        border: "hsl(var(--border))",
+        input: "hsl(var(--input))",
+        ring: "hsl(var(--ring))",
+        background: "hsl(var(--background))",
+        foreground: "hsl(var(--foreground))",
 
         primary: {
-          DEFAULT: "hsl(145 85% 48%)",
-          foreground: "hsl(155 55% 6%)",
+          DEFAULT: "hsl(var(--primary))",
+          foreground: "hsl(var(--primary-foreground))",
         },
-
         secondary: {
-          DEFAULT: "hsl(160 70% 22%)",
-          foreground: "hsl(145 80% 92%)",
+          DEFAULT: "hsl(var(--secondary))",
+          foreground: "hsl(var(--secondary-foreground))",
         },
-
         muted: {
-          DEFAULT: "hsl(155 40% 12%)",
-          foreground: "hsl(145 40% 75%)",
+          DEFAULT: "hsl(var(--muted))",
+          foreground: "hsl(var(--muted-foreground))",
         },
-
         accent: {
-          DEFAULT: "hsl(140 90% 40%)",
-          foreground: "hsl(155 55% 6%)",
+          DEFAULT: "hsl(var(--accent))",
+          foreground: "hsl(var(--accent-foreground))",
         },
-
         destructive: {
-          DEFAULT: "hsl(0 85% 60%)",
-          foreground: "hsl(0 0% 98%)",
+          DEFAULT: "hsl(var(--destructive))",
+          foreground: "hsl(var(--destructive-foreground))",
         },
-
         card: {
-          DEFAULT: "hsl(155 55% 10%)",
-          foreground: "hsl(145 80% 92%)",
+          DEFAULT: "hsl(var(--card))",
+          foreground: "hsl(var(--card-foreground))",
         },
-
         popover: {
-          DEFAULT: "hsl(155 55% 10%)",
-          foreground: "hsl(145 80% 92%)",
+          DEFAULT: "hsl(var(--popover))",
+          foreground: "hsl(var(--popover-foreground))",
         },
 
+        // brand token: gold
         gold: {
-          DEFAULT: "hsl(46 100% 55%)",
-          foreground: "hsl(30 100% 12%)",
+          DEFAULT: "hsl(var(--gold))",
+          foreground: "hsl(var(--gold-foreground))",
         },
       },
 
@@ -69,12 +65,18 @@ const config: Config = {
       },
 
       boxShadow: {
-        soft: "0 2px 12px hsl(145 85% 48% / 0.15)",
-        card: "0 10px 30px hsl(145 85% 48% / 0.25)",
+        // neutralne, "premium" — bez zielonego zabarwienia
+        soft: "0 2px 16px rgba(0,0,0,0.06)",
+        card: "0 12px 30px rgba(0,0,0,0.10)",
       },
 
       backgroundImage: {
-        // ZMIANA: zamiast jasnego “mint” dajemy ciemną dżunglę na końcu
+        // spokojne, premium tło pod hero/landing (subtelny "gold haze")
+        "lux-hero":
+          "radial-gradient(900px circle at 20% 10%, rgba(154,123,79,0.14), transparent 55%)," +
+          "linear-gradient(180deg, rgba(255,255,255,0.0), rgba(0,0,0,0.02))",
+
+        // Twoje jungle tło (opcjonalnie używaj na wybranych sekcjach)
         "amazon-hero":
           "radial-gradient(1000px circle at 15% 10%, rgba(16,185,129,0.26), transparent 55%)," +
           "radial-gradient(900px circle at 85% 20%, rgba(250,204,21,0.22), transparent 52%)," +
@@ -126,7 +128,7 @@ const config: Config = {
     },
   },
 
-  plugins: [require("tailwindcss-animate")],
+  plugins: [tailwindcssAnimate],
 };
 
 export default config;

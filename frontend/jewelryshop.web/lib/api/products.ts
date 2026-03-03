@@ -9,6 +9,7 @@ export type ProductListItem = {
    price?: number;
   minPrice?: number;
   maxPrice?: number;
+  quantity?:number;
   totalQuantity?: number;
   variantsCount?: number;
   hasVariants?: boolean;

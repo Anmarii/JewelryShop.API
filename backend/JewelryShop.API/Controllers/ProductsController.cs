@@ -1,6 +1,8 @@
 ﻿using JewelryShop.API.Application.DTOs.Common;
+using JewelryShop.API.Application.Auth;
 using JewelryShop.API.Application.DTOs.Products;
 using JewelryShop.API.Application.Services.Products;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
@@ -15,6 +17,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles =AuthRoles.Admin)]
     public async Task<IActionResult> Create([FromBody] CreateProductRequest request)
     {
         var created = await _productService.CreateProductAsync(request);
@@ -38,6 +41,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = AuthRoles.Admin)]
     public async Task<ActionResult<ProductDetailsResponse>> Update(Guid id, [FromBody] UpdateProductRequest request)
     {
       
@@ -59,6 +63,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost("{productId:guid}/variants")]
+    [Authorize(Roles = AuthRoles.Admin)]
     public async Task<ActionResult<ProductVariantResponse>> CreateVariant(Guid productId, [FromBody] CreateProductVariantRequest request)
     {
         var created = await _productService.CreateVariantAsync(productId, request);

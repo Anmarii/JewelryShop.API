@@ -10,7 +10,7 @@ function getPriceLabel(p: ProductListItem) {
     return `${formatMoney(p.minPrice)} – ${formatMoney(p.maxPrice)}`;
   }
 
-  if (typeof (p as any).price === "number") return formatMoney((p as any).price);
+  if (typeof p.price === "number") return formatMoney(p.price);
 
   return "—";
 }
@@ -21,15 +21,15 @@ export function ProductCard({ product }: { product: ProductListItem }) {
   const quantity =
     typeof product.totalQuantity === "number"
       ? product.totalQuantity
-      : typeof (product as any).quantity === "number"
-        ? (product as any).quantity
+      : typeof product.quantity === "number"
+        ? product.quantity
         : undefined;
 
   const inStock = typeof quantity === "number" ? quantity > 0 : true;
 
   return (
     <Card className="group relative flex h-full flex-col gap-4 overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition hover:shadow-card">
-      {/* mossy sheen overlay */}
+      
       <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-50" />
 
       <Link href={href} className="relative block">
@@ -78,9 +78,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
           <p className="text-xs text-muted-foreground">{product.slug}</p>
         </div>
 
-        {product.description && (
-          <p className="text-sm text-muted-foreground line-clamp-3">{product.description}</p>
-        )}
+        {product.description && <p className="line-clamp-3 text-sm text-muted-foreground">{product.description}</p>}
 
         <div className="mt-auto flex items-center justify-between gap-3 pt-2">
           <div className="flex flex-col">

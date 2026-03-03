@@ -8,5 +8,7 @@ public class OrderDetailsResponse
     public decimal TotalAmount { get; set; }
     public int TotalQuantity { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string CustomerEmail { get; set; } = null!;
+    public string? CustomerName { get; set; }
     public List<OrderItemResponse> Items { get; set; } = new();
 }

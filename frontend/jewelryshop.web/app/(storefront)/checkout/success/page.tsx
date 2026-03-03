@@ -1,45 +1,30 @@
-import Link from "next/link";
+import SuccessClient from "./successClient";
 
-type Props = {
-  searchParams?: { orderId?: string };
+export const dynamic = "force-dynamic";
+
+type SP = {
+  orderId?: string;
+  session_id?: string;
 };
 
-export default function CheckoutSuccessPage({ searchParams }: Props) {
-  const orderId = searchParams?.orderId ?? "";
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<SP>;
+}) {
+  const sp = await searchParams;
+  const orderId = sp?.orderId;
 
-  return (
-    <section className="mx-auto w-full max-w-4xl px-6 py-12">
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-amazon-hero shadow-card">
-        <div className="pointer-events-none absolute inset-0 bg-leaf-pattern bg-repeat opacity-60 [background-size:240px_240px]" />
-        <div className="pointer-events-none absolute inset-0 bg-rain-sheen opacity-45 animate-rain-drift" />
-
-        <div className="relative p-10">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
-            <span className="h-2 w-2 rounded-full bg-accent" />
-            Zamówienie utworzone
-          </div>
-
-          <h1 className="mt-4 text-3xl font-semibold text-foreground">Dziękujemy!</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Twoje zamówienie zostało utworzone. {orderId ? `ID zamówienia: ${orderId}` : ""}
-          </p>
-
-          <div className="mt-6 flex gap-3">
-            <Link
-              href="/products"
-              className="rounded-xl border border-border bg-card px-4 py-2 text-sm text-foreground shadow-soft hover:opacity-95"
-            >
-              Wróć do produktów
-            </Link>
-            <Link
-              href="/cart"
-              className="rounded-xl bg-gold px-4 py-2 text-sm text-gold-foreground shadow-soft hover:opacity-95"
-            >
-              Zobacz koszyk
-            </Link>
-          </div>
+  if (!orderId) {
+    return (
+      <section className="mx-auto w-full max-w-4xl px-6 py-12">
+        <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6">
+          <h1 className="text-xl font-semibold text-white">Brak orderId</h1>
+          <p className="mt-2 text-sm text-slate-300">Nie mogę sprawdzić statusu płatności.</p>
         </div>
-      </div>
-    </section>
-  );
+      </section>
+    );
+  }
+
+  return <SuccessClient orderId={orderId} />;
 }

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,9 +15,10 @@ import {
 } from "@/lib/api/carts";
 
 import { checkoutOrder } from "@/lib/api/orders";
-import { createStripeCheckoutSession } from "@/lib/api/payments";
 import { formatMoney } from "@/lib/format/money";
-import { emitCartUpdated } from "@/lib/cart/events";
+import { startPayment } from "@/lib/api/payments";
+
+const CHECKOUT_FORM_STORAGE_KEY = "checkout_form_v1";
 
 type CheckoutForm = {
   fullName: string;
@@ -36,9 +36,19 @@ const initialForm: CheckoutForm = {
   city: "",
 };
 
-export default function CheckoutPage() {
-  const router = useRouter();
+function isCheckoutForm(value: unknown): value is CheckoutForm {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.fullName === "string" &&
+    typeof candidate.email === "string" &&
+    typeof candidate.address === "string" &&
+    typeof candidate.postalCode === "string" &&
+    typeof candidate.city === "string"
+  );
+}
 
+export default function CheckoutPage() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [validation, setValidation] = useState<ValidateCartResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,6 +56,28 @@ export default function CheckoutPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [form, setForm] = useState<CheckoutForm>(initialForm);
 
+  // 1) Przywracanie formularza z localStorage (UX)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    try {
+      const raw = window.localStorage.getItem(CHECKOUT_FORM_STORAGE_KEY);
+      if (!raw) return;
+
+      const parsed = JSON.parse(raw) as unknown;
+      if (isCheckoutForm(parsed)) setForm(parsed);
+    } catch {
+      window.localStorage.removeItem(CHECKOUT_FORM_STORAGE_KEY);
+    }
+  }, []);
+
+  // 2) Zapisywanie formularza (UX)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(CHECKOUT_FORM_STORAGE_KEY, JSON.stringify(form));
+  }, [form]);
+
+  // 3) Ładowanie koszyka + walidacji koszyka
   useEffect(() => {
     let active = true;
 
@@ -72,13 +104,14 @@ export default function CheckoutPage() {
     }
 
     void loadCheckoutData();
-
     return () => {
       active = false;
     };
   }, []);
 
+  // 4) Minimalna walidacja formularza (na start)
   const isFormValid = useMemo(() => {
+    // backend obecnie wymaga tylko email, ale w UI pilnujemy całego formularza
     return Object.values(form).every((x) => x.trim().length > 0);
   }, [form]);
 
@@ -86,31 +119,30 @@ export default function CheckoutPage() {
     !cart || cart.items.length === 0 || !validation?.isValid || !isFormValid;
 
   async function handleSubmitOrder() {
-    if (isCheckoutBlocked || !cart) return;
+    if (isCheckoutBlocked) return;
 
     setSubmitting(true);
     setMsg(null);
 
     try {
-      // na razie zostawiamy cartId, bo Twój backend checkoutOrder tego wymaga
-      const order = await checkoutOrder({ cartId: cart.id });
+      // ✅ 1) Utwórz zamówienie
+      // NIE wysyłamy cartId: backend bierze go z cookie cart_id
+      const order = await checkoutOrder({
+        customerEmail: form.email.trim().toLowerCase(), // MUST
+        customerName: form.fullName.trim() || null,     // opcjonalnie
+      });
 
-      const paymentSession = await createStripeCheckoutSession(order.id);
+      // ✅ 2) Start płatności (Stripe Checkout Session)
+      // tu nadal przekazujesz orderId, bo płatność jest do konkretnego zamówienia
+      const payment = await startPayment(order.id, "Stripe");
 
-      emitCartUpdated(0);
-
-      if (paymentSession.url) {
-        window.location.assign(paymentSession.url);
-        return;
-      }
-
-      router.push(`/checkout/success?orderId=${order.id}`);
+      // ✅ 3) redirect do Stripe
+      window.location.href = payment.redirectUrl;
     } catch (error: unknown) {
       console.error(error);
       const message =
-        error instanceof Error ? error.message : "Nie udało się złożyć zamówienia.";
+        error instanceof Error ? error.message : "Nie udało się rozpocząć płatności.";
       setMsg(message);
-    } finally {
       setSubmitting(false);
     }
   }
@@ -127,9 +159,7 @@ export default function CheckoutPage() {
     return (
       <section className="mx-auto w-full max-w-4xl px-6 py-12">
         <Card className="space-y-4 p-6">
-          <p className="text-sm text-slate-300">
-            Nie znaleziono koszyka do finalizacji zamówienia.
-          </p>
+          <p className="text-sm text-slate-300">Nie znaleziono koszyka do finalizacji zamówienia.</p>
           <Link href="/products" className="text-sm text-primary hover:text-primary/80">
             Przejdź do produktów
           </Link>
@@ -170,6 +200,7 @@ export default function CheckoutPage() {
               onChange={(e) => setForm((prev) => ({ ...prev, fullName: e.target.value }))}
             />
           </div>
+
           <div>
             <label className="text-xs text-slate-400">Email</label>
             <Input
@@ -179,6 +210,7 @@ export default function CheckoutPage() {
               onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
             />
           </div>
+
           <div>
             <label className="text-xs text-slate-400">Adres dostawy</label>
             <Input
@@ -188,6 +220,7 @@ export default function CheckoutPage() {
               onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
             />
           </div>
+
           <div className="flex gap-3">
             <Input
               placeholder="Kod pocztowy"
@@ -200,6 +233,16 @@ export default function CheckoutPage() {
               onChange={(e) => setForm((prev) => ({ ...prev, city: e.target.value }))}
             />
           </div>
+
+          <p className="text-xs text-slate-400">
+            Dane formularza są zachowywane lokalnie, więc po powrocie z koszyka nie musisz wpisywać ich od nowa.
+          </p>
+
+          {/* INFO: adres na razie nie idzie do backendu.
+              Jak będziesz gotowa: dodamy do CheckoutOrderRequest i zapis w Order. */}
+          <p className="text-xs text-slate-500">
+            (Na tym etapie adres jest tylko po stronie frontu — backend zapisuje minimalnie email + nazwę.)
+          </p>
         </div>
 
         <div className="space-y-6">
@@ -212,7 +255,7 @@ export default function CheckoutPage() {
               </div>
               <div className="flex items-center justify-between text-xs text-slate-400">
                 <span>Dostawa</span>
-                <span>0,00 zł</span>
+                <span>0,00 eur</span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-base font-semibold text-white">
                 <span>Razem</span>
@@ -221,14 +264,14 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-         <Button
-  type="button"
-  className="w-full shadow-soft"
-  disabled={submitting || isCheckoutBlocked}
-  onClick={handleSubmitOrder}
->
-  {submitting ? "Składam zamówienie..." : "Zamów i zapłać"}
-</Button>
+          <Button
+            type="button"
+            className="w-full shadow-soft"
+            disabled={submitting || isCheckoutBlocked}
+            onClick={handleSubmitOrder}
+          >
+            {submitting ? "Składam zamówienie..." : "Zamów i zapłać"}
+          </Button>
 
           <Link href="/cart" className="text-xs text-slate-400 hover:text-white">
             ← Wróć do koszyka

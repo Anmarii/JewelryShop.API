@@ -33,21 +33,28 @@ export default function CartPage() {
     return map;
   }, [validation]);
 
-  async function refresh() {
-    try {
-      const [c, v] = await Promise.all([getCurrentCart(), validateCurrentCart()]);
-      setCart(c);
-      setValidation(v);
-      emitCartUpdated(c.totalQuantity ?? 0);
-    } catch (e) {
-      console.error(e);
-      setCart(null);
-      setValidation(null);
-    }
-  }
+  
 
   useEffect(() => {
-    void refresh();
+    let cancelled = false;
+
+    void Promise.all([getCurrentCart(), validateCurrentCart()])
+      .then(([c, v]) => {
+        if (cancelled) return;
+        setCart(c);
+        setValidation(v);
+        emitCartUpdated(c.totalQuantity ?? 0);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        console.error(e);
+        setCart(null);
+        setValidation(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function onQuantityChange(variantId: string, quantity: number) {

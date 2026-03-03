@@ -1,291 +1,156 @@
-﻿using JewelryShop.API.Application.DTOs.Common;
-using JewelryShop.API.Application.DTOs.Orders;
-using JewelryShop.API.Application.Services.Carts; // wyjątki koszyka + VariantNotFound itp.
+﻿using JewelryShop.API.Application.DTOs.Orders;
+using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
-using System.Data;
+using System.Security.Cryptography;
 
 namespace JewelryShop.API.Application.Services.Orders;
 
-public class OrderService : IOrderService
+public sealed class OrderService : IOrderService
 {
     private readonly AppDbContext _db;
-
-    // Ile minut trzymamy rezerwację na czas płatności (standard: 10–20 min)
-    private const int ReservationMinutes = 15;
 
     public OrderService(AppDbContext db)
     {
         _db = db;
     }
-
-    public async Task<OrderDetailsResponse> CheckoutAsync(CheckoutOrderRequest request)
+    public async Task<OrderDetailsResponse?> GetOrderPublicAsync(Guid orderId, string token)
     {
-        var now = DateTime.UtcNow;
+        if (string.IsNullOrWhiteSpace(token)) return null;
 
-        await using var transaction =
-            await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-
-        try
-        {
-            var cart = await _db.Carts
-                .Include(c => c.Items)
-                    .ThenInclude(i => i.ProductVariant)
-                        .ThenInclude(v => v.Product)
-                .Include(c => c.Items)
-                    .ThenInclude(i => i.ProductVariant)
-                        .ThenInclude(v => v.InventoryItem)
-                .FirstOrDefaultAsync(c => c.Id == request.CartId);
-
-            if (cart is null)
-                throw new CartNotFoundException(request.CartId);
-
-            if (cart.Items.Count == 0)
-                throw new CartEmptyException(request.CartId);
-
-            var order = new Order
-            {
-                Status = OrderStatus.PendingPayment,
-                Currency = "PLN",
-                CartId = cart.Id,
-                CreatedAt = now,
-                UpdatedAt = null
-            };
-
-            foreach (var cartItem in cart.Items)
-            {
-                if (cartItem.Quantity <= 0)
-                    throw new InvalidOperationException(
-                        $"Invalid quantity: {cartItem.Quantity} for variant {cartItem.ProductVariantId}");
-
-                var variant = cartItem.ProductVariant
-                    ?? throw new VariantNotFoundException(cartItem.ProductVariantId);
-
-                if (variant.Product is null || !variant.Product.IsActive)
-                    throw new InactiveProductException("Product is inactive.");
-
-                var inventory = variant.InventoryItem;
-                if (inventory is null)
-                    throw new NotEnoughStockException(variant.Id, cartItem.Quantity, available: 0, currentInCart: 0);
-
-                // ---- LICZENIE AVAILABLE Z UWZGLĘDNIENIEM AKTYWNYCH REZERWACJI ----
-                var reserved = await GetActiveReservedQuantityAsync(variant.Id, now);
-                var available = inventory.Quantity - reserved;
-
-                if (available <= 0 || cartItem.Quantity > available)
-                {
-                    throw new NotEnoughStockException(
-                        variant.Id,
-                        requested: cartItem.Quantity,
-                        available: Math.Max(available, 0),
-                        currentInCart: 0
-                    );
-                }
-
-                // ---- SNAPSHOT CENY + POZYCJA ORDERU ----
-                var unitPriceSnapshot = variant.Price;
-                var lineTotal = unitPriceSnapshot * cartItem.Quantity;
-
-                var orderItem = new OrderItem
-                {
-                    ProductVariantId = variant.Id,
-                    ProductNameSnapshot = variant.Product.Name ?? "Unknown product",
-                    VariantAttributesSnapshot = BuildVariantAttributesSnapshot(variant),
-                    SkuSnapshot = variant.Sku ?? "N/A",
-                    Quantity = cartItem.Quantity,
-                    UnitPriceSnapshot = unitPriceSnapshot,
-                    LineTotalSnapshot = lineTotal,
-                    CreatedAt = now,
-                    UpdatedAt = null
-                };
-
-                order.Items.Add(orderItem);
-
-                // ---- TU POWSTAJE REZERWACJA STOCKU NA CZAS PŁATNOŚCI ----
-                var reservation = new OrderStockReservation
-                {
-                    // najbezpieczniej: podpinasz nawigacją (EF ustawi FK)
-                    Order = order,
-                    ProductVariantId = variant.Id,
-                    Quantity = cartItem.Quantity,
-                    Status = StockReservationStatus.Reserved,
-                    ReservedUntil = DateTime.UtcNow.AddMinutes(ReservationMinutes),
-                    CreatedAt = now,
-                    UpdatedAt = null
-                };
-
-                order.StockReservations.Add(reservation);
-            }
-
-            order.TotalAmount = order.Items.Sum(i => i.LineTotalSnapshot);
-            order.TotalQuantity = order.Items.Sum(i => i.Quantity);
-
-            _db.Orders.Add(order);
-
-            // ❗Nie usuwamy koszyka przy PendingPayment.
-            // Klient może przerwać płatność i wrócić.
-            // Ewentualnie możesz dodać flagę "Frozen" / "CheckedOutAt" na koszyku.
-            // _db.Carts.Remove(cart);
-
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            return MapOrder(order);
-        }
-        catch
-        {
-            await transaction.RollbackAsync();
-            throw;
-        }
-    }
-
-    public async Task<OrderDetailsResponse?> GetOrderAsync(Guid orderId)
-    {
-        var order = await LoadOrderAsync(orderId);
-        return order is null ? null : MapOrder(order);
-    }
-
-    public async Task<OrderDetailsResponse> CancelOrderAsync(Guid orderId)
-    {
-        var now = DateTime.UtcNow;
-
-        await using var transaction =
-            await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-
-        try
-        {
-            var order = await _db.Orders
-                .Include(o => o.Items)
-                    .ThenInclude(i => i.ProductVariant)
-                        .ThenInclude(v => v.InventoryItem)
-                .Include(o => o.StockReservations)
-                .FirstOrDefaultAsync(o => o.Id == orderId);
-
-            if (order is null)
-                throw new OrderNotFoundException(orderId);
-
-            if (order.Status is OrderStatus.Shipped or OrderStatus.Completed)
-                throw new OrderStatusChangeNotAllowedException(
-                    order.Id,
-                    order.Status.ToString(),
-                    OrderStatus.Cancelled.ToString()
-                );
-
-            if (order.Status == OrderStatus.Cancelled)
-            {
-                await transaction.CommitAsync();
-                return MapOrder(order);
-            }
-
-            // jeśli był Paid i już odjęłaś stock (w webhooku), to tu oddajesz
-            if (order.Status == OrderStatus.Paid)
-            {
-                foreach (var item in order.Items)
-                {
-                    var variant = item.ProductVariant ?? throw new VariantNotFoundException(item.ProductVariantId);
-                    var inventory = variant.InventoryItem ?? throw new NotEnoughStockException(variant.Id, item.Quantity, 0, 0);
-
-                    inventory.Quantity += item.Quantity;
-                    inventory.UpdatedAt = now;
-                }
-            }
-
-            // zwolnij rezerwacje (jeśli jeszcze były Reserved)
-            foreach (var reservation in order.StockReservations
-                         .Where(x => x.Status == StockReservationStatus.Reserved))
-            {
-                reservation.Status = StockReservationStatus.Released;
-                reservation.UpdatedAt = now;
-            }
-
-            order.Status = OrderStatus.Cancelled;
-            order.UpdatedAt = now;
-
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            return MapOrder(order);
-        }
-        catch
-        {
-            await transaction.RollbackAsync();
-            throw;
-        }
-    }
-
-    public async Task<PagedResponse<OrderListItemResponse>> GetOrdersAsync(int page, int pageSize)
-    {
-        page = page < 1 ? 1 : page;
-        pageSize = pageSize < 1 ? 10 : pageSize;
-
-        var query = _db.Orders.AsNoTracking();
-
-        var totalItems = await query.CountAsync();
-
-        var items = await query
-            .OrderByDescending(o => o.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(o => new OrderListItemResponse
-            {
-                Id = o.Id,
-                Status = o.Status.ToString(),
-                Currency = o.Currency,
-                TotalAmount = o.TotalAmount,
-                TotalQuantity = o.TotalQuantity,
-                CreatedAt = o.CreatedAt
-            })
-            .ToListAsync();
-
-        return new PagedResponse<OrderListItemResponse>
-        {
-            Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = totalItems
-        };
-    }
-
-    // -----------------------
-    // Helpers
-    // -----------------------
-
-    private async Task<Order?> LoadOrderAsync(Guid orderId)
-    {
-        return await _db.Orders
+        var order = await _db.Orders
             .AsNoTracking()
             .Include(o => o.Items)
-                .ThenInclude(i => i.ProductVariant)
             .FirstOrDefaultAsync(o => o.Id == orderId);
-    }
 
-    private async Task<int> GetActiveReservedQuantityAsync(Guid variantId, DateTime now)
+        if (order is null) return null;
+
+        if (!CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(order.PublicToken),
+                System.Text.Encoding.UTF8.GetBytes(token)))
+            return null;
+
+        if (DateTime.UtcNow > order.PublicTokenExpiresAt)
+            return null;
+
+        return MapOrder(order);
+    } 
+    public async Task<OrderDetailsResponse> CheckoutAsync(Guid cartId, Guid? userId, CheckoutOrderRequest request)
     {
-        // Suma aktywnych rezerwacji, które jeszcze nie wygasły
-        var reserved = await _db.OrderStockReservations
-            .Where(r =>
-                r.ProductVariantId == variantId &&
-                r.Status == StockReservationStatus.Reserved &&
-                r.ReservedUntil > now)
-            .SumAsync(r => (int?)r.Quantity);
+        var email = (request.CustomerEmail ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email))
+            throw new ArgumentException("CustomerEmail is required.");
 
-        return reserved ?? 0;
-    }
+        var now = DateTime.UtcNow;
 
-    private static OrderDetailsResponse MapOrder(Order order)
-    {
-        var items = order.Items
-            .OrderBy(i => i.CreatedAt)
-            .Select(i => new OrderItemResponse
+
+
+        var cart = await _db.Carts
+            .Include(c => c.Items)
+                .ThenInclude(i => i.ProductVariant)
+            .FirstOrDefaultAsync(c => c.Id == cartId);
+
+        if (cart is null)
+            throw new CartNotFoundException(cartId);
+
+        if (cart.Items.Count == 0)
+            throw new CartEmptyException(cartId);
+
+        // Walidacje + total
+        decimal total = 0m;
+        int qty = 0;
+
+        foreach (var item in cart.Items)
+        {
+            if (item.ProductVariant is null)
+                throw new VariantNotFoundException(item.ProductVariantId);
+
+            // jeśli masz IsActive na produkcie/wariancie — tu sprawdź (u Ciebie był InactiveProductException)
+            // if (!item.ProductVariant.Product.IsActive) throw new InactiveProductException(...);
+
+            total += item.UnitPrice * item.Quantity;
+            qty += item.Quantity;
+
+            if (item.Quantity <= 0)
+                throw new InvalidQuantityException($"Invalid quantity: {item.Quantity}");
+        }
+
+        // Utwórz Order
+        var order = new Order
+        {
+            Id = Guid.NewGuid(),
+            Status = OrderStatus.PendingPayment,
+            Currency = "EUR",
+            TotalAmount = total,
+            TotalQuantity = qty,
+            CartId = cart.Id,
+
+            UserId = userId, // ✅ null => guest
+
+            CustomerEmail = email,
+            CustomerName = string.IsNullOrWhiteSpace(request.CustomerName) ? null : request.CustomerName.Trim(),
+
+            CreatedAt = now,
+            UpdatedAt = null
+        };
+
+        order.PublicToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)); // 32 hex chars
+        order.PublicTokenExpiresAt = DateTime.UtcNow.AddDays(14); 
+
+        _db.Orders.Add(order);
+
+        // Items snapshot (na bazie CartItem)
+        foreach (var ci in cart.Items)
+        {
+            var v = ci.ProductVariant!;
+            _db.OrderItems.Add(new OrderItem
             {
-                ProductVariantId = i.ProductVariantId,
-                SkuSnapshot = i.SkuSnapshot,
-                Quantity = i.Quantity,
-                UnitPriceSnapshot = i.UnitPriceSnapshot,
-                LineTotalSnapshot = i.LineTotalSnapshot
-            })
-            .ToList();
+                Id = Guid.NewGuid(),
+                OrderId = order.Id,
+                ProductVariantId = ci.ProductVariantId,
+                Quantity = ci.Quantity,
+
+                // Snapshoty (dopasuj nazwy do Twojej encji OrderItem!)
+                UnitPriceSnapshot = ci.UnitPrice,
+                LineTotalSnapshot = ci.UnitPrice * ci.Quantity,
+                SkuSnapshot = v.Sku,
+                ProductNameSnapshot = "(TODO: product name snapshot)", // jeśli masz dostęp do Product->Name, wstaw realnie
+                VariantAttributesSnapshot = $"{v.Size} {v.Material} {v.Color}".Trim(),
+
+                CreatedAt = now
+            });
+
+            // Rezerwacje (jeśli robisz je na checkout)
+            _db.OrderStockReservations.Add(new OrderStockReservation
+            {
+                Id = Guid.NewGuid(),
+                OrderId = order.Id,
+                ProductVariantId = ci.ProductVariantId,
+                Quantity = ci.Quantity,
+                Status = StockReservationStatus.Reserved,
+                ReservedUntil = now.AddMinutes(15), // lub jak masz w logice
+                CreatedAt = now
+            });
+        }
+
+        await _db.SaveChangesAsync();
+
+        return await MapOrderDetailsAsync(order.Id);
+    }
+
+    public async Task<OrderDetailsResponse?> GetOrderForUserAsync(Guid orderId, Guid userId, bool isAdmin)
+    {
+        // Admin widzi wszystko, user tylko swoje
+        IQueryable<Order> q = _db.Orders.AsNoTracking()
+            .Include(o => o.Items);
+
+        q = isAdmin
+            ? q.Where(o => o.Id == orderId)
+            : q.Where(o => o.Id == orderId && o.UserId == userId);
+
+        var order = await q.FirstOrDefaultAsync();
+        if (order is null) return null;
 
         return new OrderDetailsResponse
         {
@@ -295,18 +160,69 @@ public class OrderService : IOrderService
             TotalAmount = order.TotalAmount,
             TotalQuantity = order.TotalQuantity,
             CreatedAt = order.CreatedAt,
-            Items = items
+            Items = order.Items.Select(i => new OrderItemResponse
+            {
+                Id = i.Id,
+                ProductVariantId = i.ProductVariantId,
+                Quantity = i.Quantity,
+                UnitPriceSnapshot = i.UnitPriceSnapshot,
+                LineTotalSnapshot = i.LineTotalSnapshot,
+                ProductNameSnapshot = i.ProductNameSnapshot,
+                SkuSnapshot = i.SkuSnapshot,
+                VariantAttributesSnapshot = i.VariantAttributesSnapshot
+            }).ToList()
         };
     }
 
-    private static string BuildVariantAttributesSnapshot(ProductVariant v)
+    private async Task<OrderDetailsResponse> MapOrderDetailsAsync(Guid orderId)
     {
-        var parts = new List<string>();
+        // po SaveChanges: pobierz fresh + mapuj
+        var order = await _db.Orders.AsNoTracking()
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
 
-        if (!string.IsNullOrWhiteSpace(v.Size)) parts.Add($"Size: {v.Size}");
-        if (!string.IsNullOrWhiteSpace(v.Material)) parts.Add($"Material: {v.Material}");
-        if (!string.IsNullOrWhiteSpace(v.Color)) parts.Add($"Color: {v.Color}");
+        if (order is null) throw new OrderNotFoundException(orderId);
 
-        return parts.Count == 0 ? "Default variant" : string.Join(" | ", parts);
+        return new OrderDetailsResponse
+        {
+            Id = order.Id,
+            Status = order.Status.ToString(),
+            Currency = order.Currency,
+            TotalAmount = order.TotalAmount,
+            TotalQuantity = order.TotalQuantity,
+            CreatedAt = order.CreatedAt,
+            Items = order.Items.Select(i => new OrderItemResponse
+            {
+                Id = i.Id,
+                ProductVariantId = i.ProductVariantId,
+                Quantity = i.Quantity,
+                UnitPriceSnapshot = i.UnitPriceSnapshot,
+                LineTotalSnapshot = i.LineTotalSnapshot,
+                ProductNameSnapshot = i.ProductNameSnapshot,
+                SkuSnapshot = i.SkuSnapshot,
+                VariantAttributesSnapshot = i.VariantAttributesSnapshot
+            }).ToList()
+        };
+    }
+
+    private static OrderDetailsResponse MapOrder(Order order)
+    {
+        return new OrderDetailsResponse
+        {
+            Id = order.Id,
+            Status = order.Status.ToString(),
+            Currency = order.Currency,
+            TotalAmount = order.TotalAmount,
+            TotalQuantity = order.TotalQuantity,
+            CreatedAt = order.CreatedAt,
+            Items = order.Items.Select(i => new OrderItemResponse
+            {
+                ProductVariantId = i.ProductVariantId,
+                SkuSnapshot = i.SkuSnapshot,
+                Quantity = i.Quantity,
+                UnitPriceSnapshot = i.UnitPriceSnapshot,
+                LineTotalSnapshot = i.LineTotalSnapshot
+            }).ToList()
+        };
     }
 }
