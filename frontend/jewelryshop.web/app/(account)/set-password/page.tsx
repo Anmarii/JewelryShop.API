@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { registerFromOrder } from "@/lib/api/auth";
+import { registerFromOrder, saveAccessToken } from "@/lib/api/auth";
 
 export default function SetPasswordPage() {
   const router = useRouter();
@@ -46,13 +46,15 @@ export default function SetPasswordPage() {
     setError(null);
 
     try {
-      await registerFromOrder({
+      const user = await registerFromOrder({
         email: email.trim().toLowerCase(),
         password,
         displayName: displayName.trim() || undefined,
         orderId,
         token,
       });
+
+      saveAccessToken(user.accessToken);
 
       router.replace(`/account/orders/${orderId}`);
       router.refresh();
@@ -81,7 +83,7 @@ export default function SetPasswordPage() {
           />
         </div>
 
- <div>
+        <div>
           <label className="text-xs text-slate-400">Powtórz email</label>
           <Input
             value={confirmEmail}
@@ -114,7 +116,7 @@ export default function SetPasswordPage() {
           />
         </div>
 
- <div>
+        <div>
           <label className="text-xs text-slate-400">Powtórz hasło</label>
           <Input
             value={confirmPassword}

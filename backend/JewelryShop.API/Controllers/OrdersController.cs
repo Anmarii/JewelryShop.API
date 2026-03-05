@@ -4,6 +4,7 @@ using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Orders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using JewelryShop.API.Utils;
 
 
 namespace JewelryShop.API.Controllers;
@@ -33,8 +34,7 @@ public class OrdersController : ControllerBase
 
     private Guid? GetCurrentUserIdOrNull()
     {
-        var raw = User.FindFirst("sub")?.Value;
-        return Guid.TryParse(raw, out var id) ? id : null;
+        return User.GetUserId();
     }
 
     [HttpGet("public/{orderId:guid}")]
@@ -100,13 +100,13 @@ public class OrdersController : ControllerBase
     [Authorize]
     public async Task<ActionResult<OrderDetailsResponse>> GetById(Guid orderId)
     {
-        var raw = User.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(raw, out var userId))
+        var userId = User.GetUserId();
+        if (userId is null)
             return Unauthorized();
 
         var isAdmin = User.IsInRole(AuthRoles.Admin);
 
-        var order = await _orders.GetOrderForUserAsync(orderId, userId, isAdmin);
+        var order = await _orders.GetOrderForUserAsync(orderId, userId.Value, isAdmin);
         if (order is null) return NotFound();
 
         return Ok(order);

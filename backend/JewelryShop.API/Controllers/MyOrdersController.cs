@@ -5,6 +5,7 @@ using JewelryShop.API.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using JewelryShop.API.Utils;
 
 namespace JewelryShop.API.Controllers;
 
@@ -23,15 +24,15 @@ public class MyOrdersController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<PagedResponse<MyOrderListItemResponse>>> Get([FromQuery] int page = 1, [FromQuery] int pageSize = 10)
     {
-        var sub = User.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(sub, out var userId)) return Unauthorized();
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
 
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 10;
         if (pageSize > 50) pageSize = 50;
 
         var query = _db.Orders.AsNoTracking()
-            .Where(o => o.UserId == userId)
+            .Where(o => o.UserId == userId.Value)
             .OrderByDescending(o => o.CreatedAt);
 
         var total = await query.CountAsync();

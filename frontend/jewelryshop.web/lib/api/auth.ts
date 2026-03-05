@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
+export { clearAccessToken, getAccessToken, saveAccessToken } from "@/lib/auth/accessToken";
 
 export type UserRole = "Customer" | "Admin";
 
@@ -27,6 +28,7 @@ export type AuthUserDto = {
   email: string;
   displayName?: string | null;
   role: UserRole;
+  accessToken?: string;
 };
 
 export async function login(request: LoginRequest) {

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
 import { getOrders, type MyOrderListItemDto } from "@/lib/api/orders";
-import { getAuthMe, logout, type AuthUserDto } from "@/lib/api/auth";
+import { clearAccessToken, getAuthMe, logout, type AuthUserDto } from "@/lib/api/auth";
 
 export default function AccountPage() {
   const router = useRouter();
@@ -50,6 +50,7 @@ export default function AccountPage() {
         if (cancelled) return;
 
         if (e instanceof ApiError && e.status === 401) {
+          clearAccessToken();
           setIsAnonymous(true);
           setMe(null);
           setRecentOrders([]);
@@ -74,6 +75,7 @@ export default function AccountPage() {
     setLoggingOut(true);
     try {
       await logout();
+      clearAccessToken();
       setIsAnonymous(true);
       setMe(null);
       setRecentOrders([]);
@@ -166,7 +168,7 @@ export default function AccountPage() {
             <Link href="/account/orders" className="block text-primary hover:text-primary/80">
               Twoje zamówienia →
             </Link>
-             <Link href="/cart" className="block text-slate-300 hover:text-white">
+            <Link href="/cart" className="block text-slate-300 hover:text-white">
               Twój koszyk →
             </Link>
             <Link href="/account/tracking" className="block text-slate-300 hover:text-white">

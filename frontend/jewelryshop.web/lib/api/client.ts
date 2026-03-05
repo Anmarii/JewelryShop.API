@@ -1,3 +1,5 @@
+import { getAccessToken } from "@/lib/auth/accessToken";
+
 export class ApiError extends Error {
   status: number;
 
@@ -15,7 +17,7 @@ function resolveUrl(path: string) {
     throw new ApiError(`Nieprawidłowa ścieżka API: ${path}`, 500);
   }
 
-   return baseUrl ? `${baseUrl}${path}` : path;
+  return baseUrl ? `${baseUrl}${path}` : path;
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -23,6 +25,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+
+  const accessToken = getAccessToken();
+  if (accessToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
 
   const response = await fetch(url, {
     ...init,
@@ -38,6 +45,5 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   if (response.status === 204) return undefined as T;
 
-  // jeśli czasem dostajesz nie-JSON (np. text/plain), to tu by trzeba rozróżniać
   return (await response.json()) as T;
 }

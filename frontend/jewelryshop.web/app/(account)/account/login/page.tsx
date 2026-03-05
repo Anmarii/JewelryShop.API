@@ -6,7 +6,7 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { login, type UserRole } from "@/lib/api/auth";
+import { login, saveAccessToken, type UserRole } from "@/lib/api/auth";
 
 function getDefaultHomeByRole(role: UserRole) {
   return role === "Admin" ? "/admin" : "/account";
@@ -47,6 +47,8 @@ export default function LoginPage() {
         password,
         rememberMe: true,
       });
+
+      saveAccessToken(user.accessToken);
 
       const target = getSafeRedirect(redirectTo, user.role);
       router.replace(target);

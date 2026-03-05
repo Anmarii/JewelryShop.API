@@ -2,6 +2,7 @@
 using JewelryShop.API.Application.DTOs.Auth;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
+using JewelryShop.API.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -168,13 +169,17 @@ public class AuthController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
-        Response.Cookies.Delete(CookieName, new CookieOptions
+        // Czyści cookie host-only (najczęstszy przypadek)
+        ExpireAuthCookie(path: "/", secure: false, domain: null);
+        ExpireAuthCookie(path: "/", secure: true, domain: null);
+
+        // Na wypadek historycznego ustawienia cookie z Domain
+        var configuredDomain = _config["Auth:CookieDomain"]?.Trim();
+        if (!string.IsNullOrWhiteSpace(configuredDomain))
         {
-            Path = "/",
-            HttpOnly = true,
-            Secure = Request.IsHttps,
-            SameSite = SameSiteMode.Lax
-        });
+            ExpireAuthCookie(path: "/", secure: false, domain: configuredDomain);
+            ExpireAuthCookie(path: "/", secure: true, domain: configuredDomain);
+        }
 
         return NoContent();
     }
@@ -183,10 +188,10 @@ public class AuthController : ControllerBase
     [Authorize]
     public async Task<IActionResult> Me()
     {
-        var sub = User.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(sub, out var userId)) return Unauthorized();
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
 
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId.Value);
         if (user is null) return Unauthorized();
 
         var role = User.FindFirst(ClaimTypes.Role)?.Value ?? AuthRoles.Customer;
@@ -197,6 +202,20 @@ public class AuthController : ControllerBase
             email = user.Email,
             displayName = user.DisplayName,
             role
+        });
+    }
+
+    private void ExpireAuthCookie(string path, bool secure, string? domain)
+    {
+        Response.Cookies.Append(CookieName, string.Empty, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = secure,
+            SameSite = SameSiteMode.Lax,
+            Expires = DateTimeOffset.UnixEpoch,
+            MaxAge = TimeSpan.Zero,
+            Path = path,
+            Domain = domain
         });
     }
 
