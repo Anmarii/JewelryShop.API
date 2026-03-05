@@ -17,7 +17,9 @@ export default function SetPasswordPage() {
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState(initialEmail);
+  const [confirmEmail, setConfirmEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,6 +29,16 @@ export default function SetPasswordPage() {
 
     if (!orderId || !token || !email.trim()) {
       setError("Brak wymaganych danych linku. Otwórz link ponownie z wiadomości e-mail.");
+      return;
+    }
+
+    if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+      setError("Adresy e-mail nie są identyczne.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("Hasła nie są identyczne.");
       return;
     }
 
@@ -69,6 +81,17 @@ export default function SetPasswordPage() {
           />
         </div>
 
+ <div>
+          <label className="text-xs text-slate-400">Powtórz email</label>
+          <Input
+            value={confirmEmail}
+            onChange={(e) => setConfirmEmail(e.target.value)}
+            autoComplete="email"
+            className="mt-2"
+            required
+          />
+        </div>
+
         <div>
           <label className="text-xs text-slate-400">Imię i nazwisko (opcjonalnie)</label>
           <Input
@@ -84,6 +107,18 @@ export default function SetPasswordPage() {
           <Input
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            type="password"
+            autoComplete="new-password"
+            className="mt-2"
+            required
+          />
+        </div>
+
+ <div>
+          <label className="text-xs text-slate-400">Powtórz hasło</label>
+          <Input
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
             type="password"
             autoComplete="new-password"
             className="mt-2"

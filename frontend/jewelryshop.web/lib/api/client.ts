@@ -8,33 +8,28 @@ export class ApiError extends Error {
   }
 }
 
-const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+const baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").trim().replace(/\/$/, "");
+
+function resolveUrl(path: string) {
+  if (!path.startsWith("/")) {
+    throw new ApiError(`Nieprawidłowa ścieżka API: ${path}`, 500);
+  }
+
+   return baseUrl ? `${baseUrl}${path}` : path;
+}
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (!baseUrl) throw new ApiError("Brak NEXT_PUBLIC_API_BASE_URL w .env.local", 500);
-
-  const url = `${baseUrl}${path}`;
-  console.log("apiFetch ->", url);
+  const url = resolveUrl(path);
 
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
-  console.log("[apiFetch] url =", url);
-  console.log("[apiFetch] init =", init);
-
-  let response: Response;
-
-  try {
-    response = await fetch(url, {
-      ...init,
-      credentials: "include", // cookie
-      headers,
-      cache: "no-store",
-    });
-  } catch (e) {
-    console.error("[apiFetch] FAILED", { url, init, error: e });
-    throw e;
-  }
+  const response = await fetch(url, {
+    ...init,
+    credentials: "include",
+    headers,
+    cache: "no-store",
+  });
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");

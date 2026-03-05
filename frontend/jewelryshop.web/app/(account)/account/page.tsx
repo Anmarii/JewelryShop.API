@@ -166,6 +166,15 @@ export default function AccountPage() {
             <Link href="/account/orders" className="block text-primary hover:text-primary/80">
               Twoje zamówienia →
             </Link>
+             <Link href="/cart" className="block text-slate-300 hover:text-white">
+              Twój koszyk →
+            </Link>
+            <Link href="/account/tracking" className="block text-slate-300 hover:text-white">
+              Śledzenie przesyłki →
+            </Link>
+            <Link href="/account/returns" className="block text-slate-300 hover:text-white">
+              Zwroty i reklamacje →
+            </Link>
             <Link href="/orders/guest" className="block text-slate-300 hover:text-white">
               Zamówienie gościnne →
             </Link>

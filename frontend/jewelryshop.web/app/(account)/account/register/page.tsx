@@ -22,8 +22,10 @@ export default function RegisterPage() {
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState(initialEmail);
+  const [confirmEmail, setConfirmEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const loginHref = useMemo(() => {
@@ -40,7 +42,17 @@ export default function RegisterPage() {
 
     setError(null);
     setSubmitting(true);
+if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+      setError("Adresy e-mail nie są identyczne.");
+      setSubmitting(false);
+      return;
+    }
 
+    if (password !== confirmPassword) {
+      setError("Hasła nie są identyczne.");
+      setSubmitting(false);
+      return;
+    }
     try {
       const user = await register({
         displayName: displayName.trim(),
@@ -96,6 +108,17 @@ export default function RegisterPage() {
           />
         </div>
         <div>
+          <label className="text-xs text-slate-400">Powtórz email</label>
+          <Input
+            value={confirmEmail}
+            onChange={(e) => setConfirmEmail(e.target.value)}
+            placeholder="you@example.com"
+            autoComplete="email"
+            className="mt-2"
+            required
+          />
+        </div>
+        <div>
           <label className="text-xs text-slate-400">Hasło</label>
           <Input
             value={password}
@@ -107,7 +130,18 @@ export default function RegisterPage() {
             required
           />
         </div>
-
+ <div>
+          <label className="text-xs text-slate-400">Powtórz hasło</label>
+          <Input
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            type="password"
+            placeholder="••••••••"
+            autoComplete="new-password"
+            className="mt-2"
+            required
+          />
+        </div>
         {error && <p className="text-sm text-red-200">{error}</p>}
 
         <Button className="w-full" type="submit" disabled={submitting}>
