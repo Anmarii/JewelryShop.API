@@ -160,6 +160,8 @@ public sealed class OrderService : IOrderService
             TotalAmount = order.TotalAmount,
             TotalQuantity = order.TotalQuantity,
             CreatedAt = order.CreatedAt,
+            CustomerEmail = order.CustomerEmail,
+            CustomerName = order.CustomerName,
             Items = order.Items.Select(i => new OrderItemResponse
             {
                 Id = i.Id,
@@ -191,6 +193,8 @@ public sealed class OrderService : IOrderService
             TotalAmount = order.TotalAmount,
             TotalQuantity = order.TotalQuantity,
             CreatedAt = order.CreatedAt,
+            CustomerEmail = order.CustomerEmail,
+            CustomerName = order.CustomerName,
             Items = order.Items.Select(i => new OrderItemResponse
             {
                 Id = i.Id,
@@ -215,6 +219,8 @@ public sealed class OrderService : IOrderService
             TotalAmount = order.TotalAmount,
             TotalQuantity = order.TotalQuantity,
             CreatedAt = order.CreatedAt,
+            CustomerEmail = order.CustomerEmail,
+            CustomerName = order.CustomerName,
             Items = order.Items.Select(i => new OrderItemResponse
             {
                 ProductVariantId = i.ProductVariantId,

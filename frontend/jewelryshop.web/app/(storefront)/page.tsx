@@ -2,8 +2,13 @@ import { ProductCard } from "@/components/product/ProductCard";
 import Link from "next/link";
 import { getProducts } from "@/lib/api/products";
 
+type SearchParams = {
+  page?: string;
+  pageSize?: string;
+};
+
 type Props = {
-  searchParams?: { page?: string; pageSize?: string };
+  searchParams?: Promise<SearchParams>;
 };
 
 function toInt(value: string | undefined, fallback: number) {
@@ -12,8 +17,9 @@ function toInt(value: string | undefined, fallback: number) {
 }
 
 export default async function ProductsPage({ searchParams }: Props) {
-  const page = toInt(searchParams?.page, 1);
-  const pageSize = toInt(searchParams?.pageSize, 12);
+  const sp = (await searchParams) ?? {};
+  const page = toInt(sp.page, 1);
+  const pageSize = toInt(sp.pageSize, 12);
 
   let data;
   let hasError = false;
@@ -50,7 +56,7 @@ export default async function ProductsPage({ searchParams }: Props) {
             href={prevHref}
             className="inline-flex items-center justify-center rounded-full bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-[#9a7b4f]/40"
           >
-            ← Poprzednia
+             Poprzednia
           </Link>
         ) : (
           <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full bg-zinc-200 px-4 py-2 text-sm font-medium text-zinc-500">
@@ -75,33 +81,23 @@ export default async function ProductsPage({ searchParams }: Props) {
   );
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 py-16 md:py-24">
-      {/* Header */}
-      <div className="mb-10 space-y-3">
-        <h1 className="text-4xl font-semibold tracking-tight text-zinc-900 md:text-5xl">
-          Produkty
-        </h1>
-        <p className="max-w-2xl text-base leading-7 text-zinc-600">
-          Wybierz spośród starannie przygotowanych kolekcji, dopasowanych do codziennych i wyjątkowych okazji.
-        </p>
+    <section className="mx-auto w-full max-w-6xl px-6 py-12 md:py-16">
+      <div className="mb-8 flex items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">Produkty</h1>
+          <p className="mt-2 text-sm text-zinc-600">Wybierz biżuterię dopasowaną do siebie.</p>
+        </div>
       </div>
 
-      {/* Pager top */}
-      <div className="mb-8 rounded-3xl bg-white/60 p-4 shadow-sm ring-1 ring-black/5">
-        {Pager}
-      </div>
+      <div className="mb-6">{Pager}</div>
 
-      {/* Grid */}
-      <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {data.items.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
       </div>
 
-      {/* Pager bottom */}
-      <div className="mt-10 rounded-3xl bg-white/60 p-4 shadow-sm ring-1 ring-black/5">
-        {Pager}
-      </div>
+      <div className="mt-8">{Pager}</div>
     </section>
   );
 }

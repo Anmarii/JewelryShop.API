@@ -4,7 +4,7 @@ using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Orders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Stripe.Climate;
+
 
 namespace JewelryShop.API.Controllers;
 
@@ -58,7 +58,8 @@ public class OrdersController : ControllerBase
         {
             var userId = GetCurrentUserIdOrNull(); // null => guest
             var created = await _orders.CheckoutAsync(cartId, userId, request);
-            return CreatedAtAction(nameof(GetById), new { orderId = created.Id }, created);
+
+            return Ok(created);
         }
         catch (CartNotFoundException)
         {

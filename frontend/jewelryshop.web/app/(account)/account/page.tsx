@@ -33,7 +33,7 @@ export default function AccountPage() {
         if (cancelled) return;
         setMe(res);
         setIsAnonymous(false);
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (cancelled) return;
 
         // apiFetch u Ciebie rzuca ApiError — łapiemy 401 jako "brak logowania"
@@ -41,7 +41,7 @@ export default function AccountPage() {
           setIsAnonymous(true);
           setMe(null);
         } else {
-          setError(e?.message ?? "Nie udało się pobrać danych konta.");
+          setError(e instanceof Error ? e.message : "Nie udało się pobrać danych konta.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -85,17 +85,21 @@ export default function AccountPage() {
 
           <div className="mt-4 flex flex-wrap gap-3">
             <Button asChild>
-              <Link href="/auth/login">Zaloguj się</Link>
+              <Link href="/account/login">Zaloguj się</Link>
             </Button>
 
             <Button asChild variant="secondary">
-              <Link href="/auth/register">Utwórz konto</Link>
+              <Link href="/account/register">Utwórz konto</Link>
             </Button>
           </div>
 
           <p className="mt-4 text-xs text-slate-400">
             Jeśli kupowałaś bez konta, po rejestracji możemy przypisać zamówienia do Twojego e-maila.
           </p>
+
+          <Link href="/orders/guest" className="mt-3 inline-block text-xs text-primary hover:text-primary/80">
+            Mam zamówienie gościnne → przejdź do podsumowania
+          </Link>
         </Card>
       </section>
     );

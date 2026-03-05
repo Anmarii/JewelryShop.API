@@ -3,25 +3,27 @@ using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Orders;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
+using JewelryShop.API.Application.Email;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Stripe;
 using Stripe.Checkout;
 using System.Data;
 
 namespace JewelryShop.API.Application.Services.Payments;
 
-public class StripePaymentProvider : IPaymentProvider
+public sealed class StripePaymentProvider : IPaymentProvider
 {
     public string Name => "stripe";
 
     private readonly AppDbContext _db;
     private readonly IConfiguration _config;
+    private readonly IEmailSender _emailSender;
 
-    public StripePaymentProvider(AppDbContext db, IConfiguration config)
+    public StripePaymentProvider(AppDbContext db, IConfiguration config, IEmailSender emailSender)
     {
         _db = db;
         _config = config;
+        _emailSender = emailSender;
     }
 
     public async Task<StartPaymentResponse> StartAsync(StartPaymentRequest request)
@@ -37,7 +39,7 @@ public class StripePaymentProvider : IPaymentProvider
         if (order.Status != OrderStatus.PendingPayment)
             throw new InvalidOrderStatusForPaymentException(order.Id, order.Status.ToString());
 
-        // 1) Rezerwacje stocku jeśli brak aktywnych (Twoja logika - przeniesiona prawie 1:1)
+        // Rezerwacje stocku (jeśli nie ma aktywnych)
         var hasActiveReservations = order.StockReservations.Any(r => r.Status == StockReservationStatus.Reserved);
         if (!hasActiveReservations)
         {
@@ -73,7 +75,7 @@ public class StripePaymentProvider : IPaymentProvider
             await _db.SaveChangesAsync();
         }
 
-        // 2) Utwórz Payment w DB (rekord próby płatności)
+        // Payment record
         var payment = new Payment
         {
             Id = Guid.NewGuid(),
@@ -84,13 +86,15 @@ public class StripePaymentProvider : IPaymentProvider
             Amount = order.TotalAmount,
             CreatedAt = DateTime.UtcNow
         };
+
         _db.Payments.Add(payment);
         await _db.SaveChangesAsync();
 
-        // 3) Stripe Checkout Session
         var frontendBaseUrl = _config["Payments:FrontendBaseUrl"]?.TrimEnd('/') ?? "http://localhost:3000";
-        var successUrl = $"{frontendBaseUrl}/checkout/success?orderId={order.Id}";
-        var cancelUrl = $"{frontendBaseUrl}/checkout/cancel?orderId={order.Id}";
+
+        // masz: /checkout/success?orderId=...&token=...
+        var successUrl = $"{frontendBaseUrl}/checkout/success?orderId={order.Id}&token={order.PublicToken}";
+        var cancelUrl = $"{frontendBaseUrl}/checkout/cancel?orderId={order.Id}&token={order.PublicToken}";
 
         var currency = (order.Currency ?? "EUR").ToLowerInvariant();
 
@@ -114,30 +118,18 @@ public class StripePaymentProvider : IPaymentProvider
             Mode = "payment",
             SuccessUrl = successUrl,
             CancelUrl = cancelUrl,
-
             LineItems = lineItems,
-
-            // Klarna przez Stripe: zwykle wystarczy włączyć metodę w Stripe Dashboard.
-            // Najbezpieczniej: pozwól Stripe dobrać metody automatycznie.
             AutomaticTax = new SessionAutomaticTaxOptions { Enabled = false },
-
             Metadata = new Dictionary<string, string>
             {
                 ["orderId"] = order.Id.ToString(),
                 ["paymentId"] = payment.Id.ToString()
             },
-
             ClientReferenceId = order.Id.ToString()
         };
 
-        // Jeśli chcesz wymusić konkretne metody (np. card + klarna), można dodać:
-        // options.PaymentMethodTypes = new List<string> { "card", "klarna" };
-        // Ale wtedy musisz mieć Klarna aktywne i spełnione warunki. Na start lepiej auto.
-
         var service = new SessionService();
         var session = await service.CreateAsync(options);
-
-        
 
         payment.ProviderSessionId = session.Id;
         payment.RedirectUrl = session.Url;
@@ -170,7 +162,7 @@ public class StripePaymentProvider : IPaymentProvider
         var eventId = stripeEvent.Id;
         var eventType = stripeEvent.Type;
 
-        // Idempotencja (masz tabelę ProcessedWebhookEvents)
+        // Idempotencja po eventId
         var alreadyProcessed = await _db.ProcessedWebhookEvents
             .AsNoTracking()
             .AnyAsync(x => x.StripeEventId == eventId);
@@ -192,7 +184,7 @@ public class StripePaymentProvider : IPaymentProvider
             return;
         }
 
-        // Wyciągnij metadata z obiektu
+        // Metadata
         string? orderIdRaw = null;
         string? paymentIdRaw = null;
 
@@ -212,6 +204,12 @@ public class StripePaymentProvider : IPaymentProvider
 
         Guid.TryParse(paymentIdRaw, out var paymentId);
 
+        // Dane do maila po commit (bez calli zewnętrznych w transakcji)
+        bool shouldSendEmailAfterCommit = false;
+        string? emailTo = null;
+        string? publicToken = null;
+        Guid orderIdForEmail = Guid.Empty;
+
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         try
         {
@@ -228,6 +226,7 @@ public class StripePaymentProvider : IPaymentProvider
                     EventType = eventType,
                     CreatedAt = DateTime.UtcNow
                 });
+
                 await _db.SaveChangesAsync();
                 await tx.CommitAsync();
                 return;
@@ -240,7 +239,7 @@ public class StripePaymentProvider : IPaymentProvider
                 payment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == paymentId);
             }
 
-            // Jeśli order już Paid, tylko oznacz event jako processed
+            // Jeśli order już Paid → tylko upewnij payment i koszyk, oznacz event jako processed
             if (order.Status == OrderStatus.Paid)
             {
                 if (payment is not null)
@@ -249,7 +248,7 @@ public class StripePaymentProvider : IPaymentProvider
                     payment.UpdatedAt = DateTime.UtcNow;
                 }
 
-                await CloseAndClearCartAsync(order.CartId, order.Id);
+                await CloseAndClearCartAsync(order.CartId);
 
                 _db.ProcessedWebhookEvents.Add(new ProcessedWebhookEvent
                 {
@@ -264,7 +263,7 @@ public class StripePaymentProvider : IPaymentProvider
                 return;
             }
 
-            // Konwersja rezerwacji do stocku (Twoja logika)
+            // Konwersja rezerwacji do stocku
             var reservations = order.StockReservations
                 .Where(r => r.Status == StockReservationStatus.Reserved)
                 .ToList();
@@ -288,27 +287,33 @@ public class StripePaymentProvider : IPaymentProvider
                 reservation.UpdatedAt = DateTime.UtcNow;
             }
 
-            var shouldCloseCart = false;
-            if (order.Status == OrderStatus.PaymentHold)
+            if (order.Status != OrderStatus.PaymentHold)
             {
-                shouldCloseCart = true;
-            }
-            else 
-            {
+                // Tu jest realny moment "Paid"
                 order.Status = OrderStatus.Paid;
                 order.UpdatedAt = DateTime.UtcNow;
-                shouldCloseCart = true;
-            
-                if (payment is not null)
-            {
-                payment.Status = PaymentStatus.Succeeded;
-                payment.UpdatedAt = DateTime.UtcNow;
-            }
-            }
 
-            if (shouldCloseCart)
+                if (payment is not null)
+                {
+                    payment.Status = PaymentStatus.Succeeded;
+                    payment.UpdatedAt = DateTime.UtcNow;
+                }
+
+                await CloseAndClearCartAsync(order.CartId);
+
+                // Mail wysyłamy po commit, ale tylko jeśli jeszcze nie wysłany
+                if (order.ClaimEmailSentAt is null && !string.IsNullOrWhiteSpace(order.CustomerEmail))
+                {
+                    shouldSendEmailAfterCommit = true;
+                    emailTo = order.CustomerEmail;
+                    publicToken = order.PublicToken;
+                    orderIdForEmail = order.Id;
+                }
+            }
+            else
             {
-                await CloseAndClearCartAsync(order.CartId, order.Id);
+                // PaymentHold: też czyścimy koszyk (u Ciebie była taka logika)
+                await CloseAndClearCartAsync(order.CartId);
             }
 
             _db.ProcessedWebhookEvents.Add(new ProcessedWebhookEvent
@@ -327,8 +332,32 @@ public class StripePaymentProvider : IPaymentProvider
             await tx.RollbackAsync();
             throw;
         }
+
+        // ===== Po commit: operacje zewnętrzne (SMTP/API) =====
+        if (shouldSendEmailAfterCommit && emailTo is not null && publicToken is not null && orderIdForEmail != Guid.Empty)
+        {
+            try
+            {
+                await _emailSender.SendOrderConfirmationAsync(emailTo, orderIdForEmail, publicToken);
+
+                // zaznacz, że mail poszedł
+                var orderToUpdate = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderIdForEmail);
+                if (orderToUpdate is not null && orderToUpdate.ClaimEmailSentAt is null)
+                {
+                    orderToUpdate.ClaimEmailSentAt = DateTime.UtcNow;
+                    orderToUpdate.UpdatedAt = DateTime.UtcNow;
+                    await _db.SaveChangesAsync();
+                }
+            }
+            catch
+            {
+                // Nie blokuj webhooka na błąd maila.
+                // W produkcji: log + retry/outbox. Na razie: mail po prostu nie poszedł.
+            }
+        }
     }
-    private async Task CloseAndClearCartAsync(Guid? cartId, Guid orderId)
+
+    private async Task CloseAndClearCartAsync(Guid? cartId)
     {
         if (cartId is null) return;
 
@@ -340,13 +369,11 @@ public class StripePaymentProvider : IPaymentProvider
 
         if (cart.Items.Count > 0)
         {
-            _db.CartItems.RemoveRange(cart.Items); // pewne, niezależnie od zachowania trackingu
+            _db.CartItems.RemoveRange(cart.Items);
             cart.Items.Clear();
         }
 
         cart.UpdatedAt = DateTime.UtcNow;
-
-        // Opcjonalnie: jeśli dodasz IsCheckedOut/CheckedOutAt/ConvertedOrderId,
-        // ustawisz je tu. Na razie nie masz tych pól, więc pomijamy.
+        // NIE robimy tu SaveChanges — zapis jest kontrolowany przez webhook (transakcja)
     }
 }

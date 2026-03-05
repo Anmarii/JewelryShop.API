@@ -1,15 +1,80 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 
 import { Card } from "@/components/ui/card";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { getOrderById } from "@/lib/api/orders";
+import { getOrderById, type OrderDetailsDto } from "@/lib/api/orders";
+import { ApiError } from "@/lib/api/client";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: { id: string } };
 
-export default async function OrderDetailsPage({ params }: Props) {
-  const { id } = await params;
-  const order = await getOrderById(id);
+export default function OrderDetailsPage({ params }: Props) {
+  const id = params.id;
+
+  const [order, setOrder] = useState<OrderDetailsDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isUnauthorized, setIsUnauthorized] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loginHref = useMemo(
+    () => `/account/login?redirect=${encodeURIComponent(`/account/orders/${id}`)}`,
+    [id],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const data = await getOrderById(id);
+        if (cancelled) return;
+        setOrder(data);
+        setIsUnauthorized(false);
+      } catch (e: unknown) {
+        if (cancelled) return;
+
+        if (e instanceof ApiError && e.status === 401) {
+          setIsUnauthorized(true);
+        } else {
+          setError(e instanceof Error ? e.message : "Nie udało się pobrać szczegółów zamówienia.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  if (loading) {
+    return <Card className="p-6 text-sm text-slate-300">Ładowanie zamówienia…</Card>;
+  }
+
+  if (isUnauthorized) {
+    return (
+      <Card className="space-y-3 p-6 text-sm text-slate-300">
+        <p>Aby zobaczyć szczegóły zamówienia, zaloguj się.</p>
+        <Link href={loginHref} className="text-primary hover:text-primary/80">
+          Przejdź do logowania →
+        </Link>
+      </Card>
+    );
+  }
+
+
+  if (error || !order) {
+    return <Card className="p-6 text-sm text-red-200">{error ?? "Nie znaleziono zamówienia."}</Card>;
+  }
 
   return (
     <section className="space-y-6">

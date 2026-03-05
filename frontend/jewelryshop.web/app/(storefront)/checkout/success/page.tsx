@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 type SP = {
   orderId?: string;
+  token?: string;
   session_id?: string;
 };
 
@@ -26,5 +27,5 @@ export default async function Page({
     );
   }
 
-  return <SuccessClient orderId={orderId} />;
+  return <SuccessClient orderId={orderId} accessToken={sp?.token} />;
 }

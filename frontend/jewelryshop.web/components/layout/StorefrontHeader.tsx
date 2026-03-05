@@ -41,7 +41,7 @@ export function StorefrontHeader() {
         <div className="flex items-center gap-3">
           {/* Desktop actions */}
           <div className="hidden items-center gap-3 md:flex">
-            <Link href="/login" className="text-sm text-muted-foreground hover:text-foreground">
+            <Link href="/account/login" className="text-sm text-muted-foreground hover:text-foreground">
               Zaloguj się
             </Link>
 
@@ -98,7 +98,7 @@ export function StorefrontHeader() {
                   <div className="my-3 h-px bg-border" />
 
                   <Link
-                    href="/login"
+                    href="/account/login"
                     onClick={close}
                     className="rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                   >

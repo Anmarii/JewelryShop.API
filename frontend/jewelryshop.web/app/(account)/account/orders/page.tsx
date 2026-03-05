@@ -1,12 +1,75 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 
 import { Card } from "@/components/ui/card";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { getOrders } from "@/lib/api/orders";
 
-export default async function OrderPage(){
-  const result = await getOrders(1, 20);
+import { getOrders, type MyOrderListItemDto } from "@/lib/api/orders";
+import { ApiError } from "@/lib/api/client";
+
+export default function OrderPage() {
+  const [items, setItems] = useState<MyOrderListItemDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isUnauthorized, setIsUnauthorized] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loginHref = useMemo(
+    () => `/account/login?redirect=${encodeURIComponent("/account/orders")}`,
+    [],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const result = await getOrders(1, 20);
+        if (cancelled) return;
+        setItems(result.items ?? []);
+        setIsUnauthorized(false);
+      } catch (e: unknown) {
+        if (cancelled) return;
+
+        if (e instanceof ApiError && e.status === 401) {
+          setIsUnauthorized(true);
+        } else {
+          setError(e instanceof Error ? e.message : "Nie udało się pobrać listy zamówień.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (loading) {
+    return <Card className="p-6 text-sm text-slate-300">Ładowanie zamówień…</Card>;
+  }
+
+  if (isUnauthorized) {
+    return (
+      <Card className="space-y-3 p-6 text-sm text-slate-300">
+        <p>Aby zobaczyć swoje zamówienia, zaloguj się na konto klienta.</p>
+        <Link href={loginHref} className="text-primary hover:text-primary/80">
+          Przejdź do logowania →
+        </Link>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return <Card className="p-6 text-sm text-red-200">{error}</Card>;
+  }
   
   return (
     <section className="space-y-6">
@@ -15,11 +78,13 @@ export default async function OrderPage(){
         <p className="text-sm text-slate-300">Monitoruj status i szczegóły zamówień.</p>
       </div>
 
-     {result.items.length === 0 ? (
+    
+      {items.length === 0 ? (
         <Card className="p-6 text-sm text-slate-300">Brak zamówień.</Card>
       ) : (
         <div className="grid gap-4">
-          {result.items.map((order) => (
+          
+          {items.map((order) => (
             <Card key={order.id} className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
                 <div className="text-sm font-semibold text-white">{order.id}</div>

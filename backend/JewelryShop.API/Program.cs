@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using JewelryShop.API.Application.Services.Payments;
+using JewelryShop.API.Application.Email;
 using Stripe;
 
 
@@ -150,6 +151,9 @@ builder.Services.AddScoped<IPaymentProviderResolver, PaymentProviderResolver>();
 builder.Services.AddScoped<IPaymentProvider, StripePaymentProvider>();
 builder.Services.AddScoped<IPaymentProvider, PayPalPaymentProvider>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped < JwtIssuer > ();
 
 builder.Services.AddCors(options =>
 {

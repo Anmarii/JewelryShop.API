@@ -9,15 +9,20 @@ export type CartItem = {
   productSlug: string | null;
   mainImageUrl: string | null;
 
-  skuSnapshot: string | null;
+  // Backend zwraca obecnie: Sku / UnitPrice / LineTotal.
+  // Snapshotowe pola zostają jako opcjonalny fallback dla kompatybilności.
+  sku?: string | null;
+  skuSnapshot?: string | null;
 
   quantity: number;
   availableQuantity: number;
 
   isActive: boolean;
 
-  unitPriceSnapshot: number;
-  lineTotalSnapshot: number;
+  unitPrice?: number;
+  lineTotal?: number;
+  unitPriceSnapshot?: number;
+  lineTotalSnapshot?: number;
 };
 
 export type Cart = {

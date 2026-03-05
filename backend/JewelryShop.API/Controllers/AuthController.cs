@@ -44,14 +44,16 @@ public class AuthController : ControllerBase
             CreatedAt = DateTime.UtcNow
         };
 
+        await using var tx = await _db.Database.BeginTransactionAsync();
         _db.Users.Add(user);
+        await _db.SaveChangesAsync();
 
         // ✅ KLUCZ: przypnij stare guest zamówienia po emailu
         await _db.Orders
             .Where(o => o.UserId == null && o.CustomerEmail == email)
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.UserId, user.Id));
 
-        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
 
         // auto-login po rejestracji
         var token = _jwt.CreateToken(user.Id, user.Email, role: "Customer");
