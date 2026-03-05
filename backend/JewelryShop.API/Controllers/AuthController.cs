@@ -2,8 +2,12 @@
 using JewelryShop.API.Application.DTOs.Auth;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace JewelryShop.API.Controllers;
 
@@ -48,19 +52,100 @@ public class AuthController : ControllerBase
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
-        // ✅ KLUCZ: przypnij stare guest zamówienia po emailu
         await _db.Orders
             .Where(o => o.UserId == null && o.CustomerEmail == email)
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.UserId, user.Id));
 
         await tx.CommitAsync();
 
-        // auto-login po rejestracji
-        var token = _jwt.CreateToken(user.Id, user.Email, role: "Customer");
+        const string role = AuthRoles.Customer;
+        var token = _jwt.CreateToken(user.Id, user.Email, role);
         SetAuthCookie(token);
 
-        return Ok(new { user.Id, user.Email, user.DisplayName });
+        return Ok(new { user.Id, user.Email, user.DisplayName, role });
     }
+
+    [HttpPost("register-from-order")]
+    public async Task<IActionResult> RegisterFromOrder([FromBody] RegisterFromOrderRequest req)
+    {
+        var email = req.Email.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { message = "Email is required." });
+        if (string.IsNullOrWhiteSpace(req.Password)) return BadRequest(new { message = "Password is required." });
+        if (req.OrderId == Guid.Empty) return BadRequest(new { message = "OrderId is required." });
+        if (string.IsNullOrWhiteSpace(req.Token)) return BadRequest(new { message = "Token is required." });
+
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == req.OrderId);
+        if (order is null) return NotFound(new { message = "Order not found." });
+
+        if (!string.Equals(order.CustomerEmail, email, StringComparison.OrdinalIgnoreCase))
+            return Forbid();
+
+        if (DateTime.UtcNow > order.PublicTokenExpiresAt)
+            return BadRequest(new { message = "Order claim token expired." });
+
+        if (!CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(order.PublicToken),
+                Encoding.UTF8.GetBytes(req.Token.Trim())))
+        {
+            return Forbid();
+        }
+
+        var displayName = req.DisplayName?.Trim();
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        var existingUser = await _db.Users.FirstOrDefaultAsync(u => u.Email == email);
+        AppUser user;
+
+        var (hash, salt) = PasswordHasher.HashPassword(req.Password);
+
+        if (existingUser is null)
+        {
+            user = new AppUser
+            {
+                Id = Guid.NewGuid(),
+                Email = email,
+                DisplayName = string.IsNullOrWhiteSpace(displayName) ? email : displayName,
+                PasswordHash = hash,
+                PasswordSalt = salt,
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.Users.Add(user);
+            await _db.SaveChangesAsync();
+        }
+        else
+        {
+            user = existingUser;
+            user.PasswordHash = hash;
+            user.PasswordSalt = salt;
+            user.UpdatedAt = DateTime.UtcNow;
+
+            if (!string.IsNullOrWhiteSpace(displayName))
+            {
+                user.DisplayName = displayName;
+            }
+
+            await _db.SaveChangesAsync();
+        }
+
+        if (order.UserId == null)
+        {
+            order.UserId = user.Id;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+        }
+
+        await tx.CommitAsync();
+
+        const string role = AuthRoles.Customer;
+        var jwt = _jwt.CreateToken(user.Id, user.Email, role);
+        SetAuthCookie(jwt);
+
+        return Ok(new { user.Id, user.Email, user.DisplayName, role });
+    }
+
+    [HttpPost("claim")]
+    public Task<IActionResult> Claim([FromBody] RegisterFromOrderRequest req) => RegisterFromOrder(req);
 
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest req)
@@ -73,10 +158,11 @@ public class AuthController : ControllerBase
         if (!PasswordHasher.Verify(req.Password, user.PasswordHash, user.PasswordSalt))
             return Unauthorized(new { message = "Invalid credentials." });
 
-        var token = _jwt.CreateToken(user.Id, user.Email, role: "Customer");
+        var role = IsAdminEmail(user.Email) ? AuthRoles.Admin : AuthRoles.Customer;
+        var token = _jwt.CreateToken(user.Id, user.Email, role);
         SetAuthCookie(token);
 
-        return Ok(new { user.Id, user.Email, user.DisplayName });
+        return Ok(new { user.Id, user.Email, user.DisplayName, role });
     }
 
     [HttpPost("logout")]
@@ -91,6 +177,33 @@ public class AuthController : ControllerBase
         });
 
         return NoContent();
+    }
+
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<IActionResult> Me()
+    {
+        var sub = User.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(sub, out var userId)) return Unauthorized();
+
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null) return Unauthorized();
+
+        var role = User.FindFirst(ClaimTypes.Role)?.Value ?? AuthRoles.Customer;
+
+        return Ok(new
+        {
+            id = user.Id,
+            email = user.Email,
+            displayName = user.DisplayName,
+            role
+        });
+    }
+
+    private bool IsAdminEmail(string email)
+    {
+        var configuredEmails = _config.GetSection("Auth:AdminEmails").Get<string[]>() ?? Array.Empty<string>();
+        return configuredEmails.Any(x => string.Equals(x?.Trim(), email, StringComparison.OrdinalIgnoreCase));
     }
 
     private void SetAuthCookie(string token)

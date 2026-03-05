@@ -85,7 +85,7 @@ export default function OrderClient({
     if (data?.customerEmail) qs.set("email", data.customerEmail);
     if (orderId) qs.set("orderId", orderId);
     if (resolvedToken) qs.set("token", resolvedToken);
-    return `/account/register?${qs.toString()}`;
+    return `/set-password?${qs.toString()}`;
   }, [data?.customerEmail, orderId, resolvedToken]);
 
   const loginHref = useMemo(() => {
@@ -116,7 +116,7 @@ export default function OrderClient({
             To jest podgląd zamówienia gościa. Dla stałego dostępu do historii zamówień:
             <div className="mt-2 flex flex-wrap gap-3">
               <Link href={registerHref} className="underline hover:text-white">
-                Utwórz konto i przypnij zamówienie
+                Ustaw hasło i przypnij zamówienie do konta
               </Link>
               <Link href={loginHref} className="underline hover:text-white">
                 Zaloguj się

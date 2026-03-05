@@ -6,7 +6,11 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { register } from "@/lib/api/auth";
+import { register, type UserRole } from "@/lib/api/auth";
+
+function getDefaultHomeByRole(role: UserRole) {
+  return role === "Admin" ? "/admin" : "/account";
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -38,13 +42,16 @@ export default function RegisterPage() {
     setSubmitting(true);
 
     try {
-      await register({
+      const user = await register({
         displayName: displayName.trim(),
         email: email.trim().toLowerCase(),
         password,
       });
 
-      const redirectTo = orderId ? `/orders/${orderId}${token ? `?token=${encodeURIComponent(token)}` : ""}` : "/account";
+      const redirectTo = orderId
+        ? `/orders/${orderId}${token ? `?token=${encodeURIComponent(token)}` : ""}`
+        : getDefaultHomeByRole(user.role);
+
       router.replace(redirectTo);
       router.refresh();
     } catch (e: unknown) {
@@ -58,7 +65,6 @@ export default function RegisterPage() {
       <h1 className="text-3xl font-semibold text-white">Utwórz konto</h1>
       <p className="mt-2 text-sm text-slate-300">Zyskaj dostęp do historii zamówień i ofert specjalnych.</p>
 
-      
       {!!initialEmail && (
         <div className="mt-4 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4 text-sm text-indigo-100">
           Rejestrując konto na adres <span className="font-semibold">{initialEmail}</span>, przypiszemy do niego
@@ -69,7 +75,6 @@ export default function RegisterPage() {
       <form className="mt-6 space-y-4" onSubmit={onSubmit}>
         <div>
           <label className="text-xs text-slate-400">Imię i nazwisko</label>
-          
           <Input
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
@@ -81,7 +86,6 @@ export default function RegisterPage() {
         </div>
         <div>
           <label className="text-xs text-slate-400">Email</label>
-          
           <Input
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -93,7 +97,6 @@ export default function RegisterPage() {
         </div>
         <div>
           <label className="text-xs text-slate-400">Hasło</label>
-          
           <Input
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -114,7 +117,6 @@ export default function RegisterPage() {
 
       <p className="mt-6 text-xs text-slate-400">
         Masz już konto?{" "}
-       
         <Link href={loginHref} className="text-primary hover:text-primary/80">
           Zaloguj się
         </Link>

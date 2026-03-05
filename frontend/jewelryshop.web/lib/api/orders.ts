@@ -37,6 +37,17 @@ export type MyOrderListItemDto = {
   createdAt: string;
 };
 
+export type AdminOrderListItemDto = {
+  id: string;
+  status: string;
+  currency: string;
+  totalAmount: number;
+  totalQuantity: number;
+  createdAt: string;
+  customerEmail: string;
+  customerName?: string | null;
+};
+
 export type PagedResponse<T> = {
   page: number;
   pageSize: number;
@@ -64,7 +75,26 @@ export async function getPublicOrderByToken(orderId: string, token: string) {
 
 export async function getOrders(page = 1, pageSize = 20) {
   const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
-  return apiFetch<PagedResponse<MyOrderListItemDto>>(`/api/my/orders?${qs.toString()}`, {
+  return apiFetch<PagedResponse<MyOrderListItemDto>>(`/api/account/orders?${qs.toString()}`, {
     method: "GET",
+  });
+}
+
+export async function getAdminOrders(page = 1, pageSize = 20, status?: string) {
+  const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+
+  if (status) {
+    qs.set("status", status);
+  }
+
+  return apiFetch<PagedResponse<AdminOrderListItemDto>>(`/api/admin/orders?${qs.toString()}`, {
+    method: "GET",
+  });
+}
+
+export async function updateAdminOrderStatus(orderId: string, status: string) {
+  return apiFetch<OrderDetailsDto>(`/api/admin/orders/${orderId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
   });
 }

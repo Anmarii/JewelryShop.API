@@ -8,11 +8,11 @@ import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
 import { getOrderById, type OrderDetailsDto } from "@/lib/api/orders";
 import { ApiError } from "@/lib/api/client";
+import { useParams } from "next/navigation";
 
-type Props = { params: { id: string } };
-
-export default function OrderDetailsPage({ params }: Props) {
-  const id = params.id;
+export default function OrderDetailsPage() {
+  const params = useParams();
+  const id = params.id as string;
 
   const [order, setOrder] = useState<OrderDetailsDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -21,8 +21,9 @@ export default function OrderDetailsPage({ params }: Props) {
 
   const loginHref = useMemo(
     () => `/account/login?redirect=${encodeURIComponent(`/account/orders/${id}`)}`,
-    [id],
+    [id]
   );
+
 
   useEffect(() => {
     let cancelled = false;

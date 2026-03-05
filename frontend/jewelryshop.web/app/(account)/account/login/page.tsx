@@ -6,7 +6,22 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { login } from "@/lib/api/auth";
+import { login, type UserRole } from "@/lib/api/auth";
+
+function getDefaultHomeByRole(role: UserRole) {
+  return role === "Admin" ? "/admin" : "/account";
+}
+
+function getSafeRedirect(rawRedirect: string | null, role: UserRole) {
+  if (!rawRedirect) return getDefaultHomeByRole(role);
+  if (!rawRedirect.startsWith("/")) return getDefaultHomeByRole(role);
+
+  if (role === "Customer" && rawRedirect.startsWith("/admin")) {
+    return "/account";
+  }
+
+  return rawRedirect;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -17,7 +32,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const redirectTo = useMemo(() => searchParams.get("redirect") || "/account", [searchParams]);
+  const redirectTo = useMemo(() => searchParams.get("redirect"), [searchParams]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -27,13 +42,14 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      await login({
+      const user = await login({
         email: email.trim().toLowerCase(),
         password,
         rememberMe: true,
       });
 
-      router.replace(redirectTo);
+      const target = getSafeRedirect(redirectTo, user.role);
+      router.replace(target);
       router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Nie udało się zalogować.");

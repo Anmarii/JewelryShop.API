@@ -1,25 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { apiFetch, ApiError } from "@/lib/api/client";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ApiError } from "@/lib/api/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-
-type MeResponse = {
-  email: string;
-  displayName?: string | null;
-};
-
-async function getMe(): Promise<MeResponse> {
-  return apiFetch<MeResponse>("/api/me", { method: "GET" });
-}
+import { formatMoney } from "@/lib/format/money";
+import { formatDate } from "@/lib/format/date";
+import { getOrders, type MyOrderListItemDto } from "@/lib/api/orders";
+import { getAuthMe, logout, type AuthUserDto } from "@/lib/api/auth";
 
 export default function AccountPage() {
-  const [me, setMe] = useState<MeResponse | null>(null);
+  const router = useRouter();
+
+  const [me, setMe] = useState<AuthUserDto | null>(null);
+  const [recentOrders, setRecentOrders] = useState<MyOrderListItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const loginHref = useMemo(() => "/account/login?redirect=/account", []);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,17 +31,28 @@ export default function AccountPage() {
       setError(null);
 
       try {
-        const res = await getMe();
+        const profile = await getAuthMe();
         if (cancelled) return;
-        setMe(res);
+
+        if (profile.role === "Admin") {
+          router.replace("/admin");
+          return;
+        }
+
+        setMe(profile);
         setIsAnonymous(false);
+
+        const orders = await getOrders(1, 3);
+        if (cancelled) return;
+
+        setRecentOrders(orders.items ?? []);
       } catch (e: unknown) {
         if (cancelled) return;
 
-        // apiFetch u Ciebie rzuca ApiError — łapiemy 401 jako "brak logowania"
         if (e instanceof ApiError && e.status === 401) {
           setIsAnonymous(true);
           setMe(null);
+          setRecentOrders([]);
         } else {
           setError(e instanceof Error ? e.message : "Nie udało się pobrać danych konta.");
         }
@@ -48,18 +61,34 @@ export default function AccountPage() {
       }
     }
 
-    load();
+    void load();
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
+
+  async function onLogout() {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+    try {
+      await logout();
+      setIsAnonymous(true);
+      setMe(null);
+      setRecentOrders([]);
+      router.replace("/account/login");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   if (loading) {
     return (
       <section className="space-y-6">
         <div>
           <h1 className="text-3xl font-semibold text-white">Moje konto</h1>
-          <p className="text-sm text-slate-300">Ładowanie danych…</p>
+          <p className="text-sm text-slate-300">Ładowanie danych konta…</p>
         </div>
         <Card>
           <p className="text-sm text-slate-300">Proszę czekać…</p>
@@ -68,36 +97,28 @@ export default function AccountPage() {
     );
   }
 
-  // ✅ Nie zalogowany → CTA: logowanie/rejestracja
   if (isAnonymous) {
     return (
       <section className="space-y-6">
         <div>
           <h1 className="text-3xl font-semibold text-white">Moje konto</h1>
-          <p className="text-sm text-slate-300">
-            Zaloguj się, aby zobaczyć swoje dane i historię zamówień.
-          </p>
+          <p className="text-sm text-slate-300">Zaloguj się, aby zobaczyć zamówienia i dane konta.</p>
         </div>
 
         <Card>
           <h2 className="text-base font-semibold text-white">Masz już konto?</h2>
-          <p className="mt-2 text-sm text-slate-300">Zaloguj się, aby mieć dostęp do zamówień.</p>
+          <p className="mt-2 text-sm text-slate-300">Zaloguj się i sprawdzaj status zamówień w jednym miejscu.</p>
 
           <div className="mt-4 flex flex-wrap gap-3">
             <Button asChild>
-              <Link href="/account/login">Zaloguj się</Link>
+              <Link href={loginHref}>Zaloguj się</Link>
             </Button>
-
             <Button asChild variant="secondary">
               <Link href="/account/register">Utwórz konto</Link>
             </Button>
           </div>
 
-          <p className="mt-4 text-xs text-slate-400">
-            Jeśli kupowałaś bez konta, po rejestracji możemy przypisać zamówienia do Twojego e-maila.
-          </p>
-
-          <Link href="/orders/guest" className="mt-3 inline-block text-xs text-primary hover:text-primary/80">
+          <Link href="/orders/guest" className="mt-4 inline-block text-xs text-primary hover:text-primary/80">
             Mam zamówienie gościnne → przejdź do podsumowania
           </Link>
         </Card>
@@ -105,7 +126,6 @@ export default function AccountPage() {
     );
   }
 
-  // ✅ Błąd inny niż 401
   if (error) {
     return (
       <section className="space-y-6">
@@ -121,47 +141,71 @@ export default function AccountPage() {
     );
   }
 
-  // ✅ Zalogowany
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold text-white">Moje konto</h1>
-        <p className="text-sm text-slate-300">Zarządzaj preferencjami i historią zakupów.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold text-white">Moje konto</h1>
+          <p className="text-sm text-slate-300">Witaj ponownie, {me?.displayName || me?.email}.</p>
+        </div>
+        <Button variant="secondary" onClick={onLogout} disabled={loggingOut}>
+          {loggingOut ? "Wylogowywanie..." : "Wyloguj"}
+        </Button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <h2 className="text-base font-semibold text-white">Dane klienta</h2>
-          <p className="mt-2 text-sm text-slate-300">
-            {me?.displayName ? `${me.displayName} • ` : ""}
-            {me?.email}
-          </p>
-          <div className="mt-4">
-            <Link href="/account/profile" className="text-sm text-primary hover:text-primary/80">
-              Edytuj dane →
-            </Link>
-          </div>
+          <p className="mt-2 text-sm text-slate-300">{me?.displayName || "Klient"}</p>
+          <p className="text-sm text-slate-400">{me?.email}</p>
         </Card>
 
         <Card>
-          <h2 className="text-base font-semibold text-white">Status</h2>
-          <p className="mt-2 text-sm text-slate-300">
-            (opcjonalnie) Lojalność / rabaty / preferencje
-          </p>
+          <h2 className="text-base font-semibold text-white">Skróty</h2>
+          <div className="mt-3 space-y-2 text-sm">
+            <Link href="/account/orders" className="block text-primary hover:text-primary/80">
+              Twoje zamówienia →
+            </Link>
+            <Link href="/orders/guest" className="block text-slate-300 hover:text-white">
+              Zamówienie gościnne →
+            </Link>
+          </div>
         </Card>
       </div>
 
       <Card>
-        <div className="flex items-center justify-between">
+        <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-white">Zamówienia</h2>
-            <p className="text-sm text-slate-400">Podgląd ostatnich zakupów.</p>
+            <h2 className="text-base font-semibold text-white">Ostatnie zamówienia</h2>
+            <p className="text-sm text-slate-400">Podgląd trzech najnowszych zamówień.</p>
           </div>
-
           <Link href="/account/orders" className="text-sm text-primary hover:text-primary/80">
             Zobacz wszystkie →
           </Link>
         </div>
+
+        {recentOrders.length === 0 ? (
+          <p className="text-sm text-slate-300">Nie masz jeszcze żadnych zamówień.</p>
+        ) : (
+          <div className="space-y-3">
+            {recentOrders.map((order) => (
+              <div
+                key={order.id}
+                className="flex flex-col gap-2 rounded-xl border border-slate-800 px-4 py-3 md:flex-row md:items-center md:justify-between"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-white">{order.id}</p>
+                  <p className="text-xs text-slate-400">{formatDate(order.createdAt)}</p>
+                </div>
+                <p className="text-sm text-slate-300">{order.status}</p>
+                <p className="text-sm font-semibold text-primary">{formatMoney(order.totalAmount)}</p>
+                <Link href={`/account/orders/${order.id}`} className="text-xs text-slate-300 hover:text-white">
+                  Szczegóły →
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
     </section>
   );

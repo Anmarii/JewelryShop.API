@@ -1,6 +1,7 @@
-﻿using JewelryShop.API.Data;
+﻿using JewelryShop.API.Application.Auth;
 using JewelryShop.API.Application.DTOs.Common;
 using JewelryShop.API.Application.DTOs.Orders;
+using JewelryShop.API.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace JewelryShop.API.Controllers;
 
 [ApiController]
-[Route("api/my/orders")]
-[Authorize]
+[Route("api/account/orders")]
+[Authorize(Roles = AuthRoles.Customer + "," + AuthRoles.Admin)]
 public class MyOrdersController : ControllerBase
 {
     private readonly AppDbContext _db;

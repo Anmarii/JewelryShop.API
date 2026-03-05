@@ -23,6 +23,9 @@ public sealed class SmtpEmailSender : IEmailSender
         var frontendBaseUrl = _cfg["Payments:FrontendBaseUrl"] ?? "http://localhost:3000";
         var orderUrl = $"{frontendBaseUrl}/orders/{orderId}?token={publicToken}";
 
+        var setPasswordUrl =
+            $"{frontendBaseUrl}/set-password?email={Uri.EscapeDataString(toEmail)}&orderId={orderId}&token={Uri.EscapeDataString(publicToken)}"; 
+
         var msg = new MimeMessage();
         msg.From.Add(new MailboxAddress(_opt.FromName, _opt.FromEmail));
         msg.To.Add(MailboxAddress.Parse(toEmail));
@@ -35,6 +38,8 @@ $@"Dziękujemy! Twoje zamówienie zostało opłacone.
 
 Podsumowanie zamówienia:
 {orderUrl}
+Ustaw hasło i śledź zamówienie w strefie klienta:
+{setPasswordUrl}
 
 Jeśli to nie Ty, skontaktuj się z nami."
         };
