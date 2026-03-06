@@ -1,5 +1,4 @@
 ﻿using JewelryShop.API.Entities;
-
 using Microsoft.EntityFrameworkCore;
 
 namespace JewelryShop.API.Data
@@ -20,8 +19,12 @@ namespace JewelryShop.API.Data
         public DbSet<ProcessedWebhookEvent> ProcessedWebhookEvents => Set<ProcessedWebhookEvent>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<AppUser> Users => Set<AppUser>();
+        public DbSet<Shipment> Shipments => Set<Shipment>();
+        public DbSet<ShippingMethod> ShippingMethods => Set<ShippingMethod>();
+        public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
 
-
+        public DbSet<Collection> Collections => Set<Collection>();
+        public DbSet<ProductCollection> ProductCollections => Set<ProductCollection>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -31,36 +34,105 @@ namespace JewelryShop.API.Data
                 .HasIndex(p => p.Slug)
                 .IsUnique();
 
+            modelBuilder.Entity<ProductCollection>(b =>
+            {
+                b.HasKey(x => new { x.ProductId, x.CollectionId });
+
+                b.HasOne(x => x.Product)
+                    .WithMany(x => x.ProductCollections)
+                    .HasForeignKey(x => x.ProductId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne(x => x.Collection)
+                    .WithMany(x => x.ProductCollections)
+                    .HasForeignKey(x => x.CollectionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasIndex(x => new { x.CollectionId, x.SortOrder });
+            });
+
+            modelBuilder.Entity<Collection>(b =>
+            {
+                b.HasIndex(x => x.Slug).IsUnique();
+                b.Property(x => x.Name).HasMaxLength(128).IsRequired();
+                b.Property(x => x.Slug).HasMaxLength(160).IsRequired();
+                b.Property(x => x.Description).HasMaxLength(512);
+            });
+
             modelBuilder.Entity<Cart>()
-    .HasMany(c => c.Items)
-    .WithOne(i => i.Cart)
-    .HasForeignKey(i => i.CartId)
-    .OnDelete(DeleteBehavior.Cascade);
+                .HasMany(c => c.Items)
+                .WithOne(i => i.Cart)
+                .HasForeignKey(i => i.CartId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<CartItem>()
                 .HasOne(i => i.ProductVariant)
                 .WithMany()
                 .HasForeignKey(i => i.ProductVariantId)
                 .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<CartItem>()
-    .Property(x => x.UnitPrice)
-    .HasColumnType("numeric(18,2)");
+                .Property(x => x.UnitPrice)
+                .HasColumnType("numeric(18,2)");
 
             modelBuilder.Entity<Order>(b =>
             {
                 b.HasMany(o => o.Items)
-               .WithOne(i => i.Order)
-               .HasForeignKey(i => i.OrderId)
-               .OnDelete(DeleteBehavior.Cascade);
+                    .WithOne(i => i.Order)
+                    .HasForeignKey(i => i.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasMany(o => o.Shipments)
+                    .WithOne(s => s.Order)
+                    .HasForeignKey(s => s.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasMany(o => o.StatusHistory)
+                    .WithOne(h => h.Order)
+                    .HasForeignKey(h => h.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.Property(x => x.SubtotalAmount).HasColumnType("numeric(18,2)");
+                b.Property(x => x.ShippingAmount).HasColumnType("numeric(18,2)");
+                b.Property(x => x.DiscountAmount).HasColumnType("numeric(18,2)");
                 b.Property(x => x.TotalAmount).HasColumnType("numeric(18,2)");
+
+                b.HasIndex(x => x.OrderNumber).IsUnique();
+
+                b.OwnsOne(x => x.BillingAddress, a =>
+                {
+                    a.Property(p => p.FullName).HasColumnName("BillingFullName").HasMaxLength(128);
+                    a.Property(p => p.Company).HasColumnName("BillingCompany").HasMaxLength(128);
+                    a.Property(p => p.Line1).HasColumnName("BillingLine1").HasMaxLength(128);
+                    a.Property(p => p.Line2).HasColumnName("BillingLine2").HasMaxLength(128);
+                    a.Property(p => p.PostalCode).HasColumnName("BillingPostalCode").HasMaxLength(64);
+                    a.Property(p => p.City).HasColumnName("BillingCity").HasMaxLength(128);
+                    a.Property(p => p.Country).HasColumnName("BillingCountry").HasMaxLength(128);
+                    a.Property(p => p.Region).HasColumnName("BillingRegion").HasMaxLength(128);
+                    a.Property(p => p.Phone).HasColumnName("BillingPhone").HasMaxLength(32);
+                });
+
+                b.OwnsOne(x => x.ShippingAddress, a =>
+                {
+                    a.Property(p => p.FullName).HasColumnName("ShippingFullName").HasMaxLength(128);
+                    a.Property(p => p.Company).HasColumnName("ShippingCompany").HasMaxLength(128);
+                    a.Property(p => p.Line1).HasColumnName("ShippingLine1").HasMaxLength(128);
+                    a.Property(p => p.Line2).HasColumnName("ShippingLine2").HasMaxLength(128);
+                    a.Property(p => p.PostalCode).HasColumnName("ShippingPostalCode").HasMaxLength(64);
+                    a.Property(p => p.City).HasColumnName("ShippingCity").HasMaxLength(128);
+                    a.Property(p => p.Country).HasColumnName("ShippingCountry").HasMaxLength(128);
+                    a.Property(p => p.Region).HasColumnName("ShippingRegion").HasMaxLength(128);
+                    a.Property(p => p.Phone).HasColumnName("ShippingPhone").HasMaxLength(32);
+                });
             });
 
             modelBuilder.Entity<OrderItem>(b =>
             {
                 b.HasOne(i => i.ProductVariant)
-                .WithMany()
-                .HasForeignKey(i => i.ProductVariantId)
-                .OnDelete(DeleteBehavior.Restrict);
+                    .WithMany()
+                    .HasForeignKey(i => i.ProductVariantId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.Property(x => x.UnitPriceSnapshot).HasColumnType("numeric(18,2)");
                 b.Property(x => x.LineTotalSnapshot).HasColumnType("numeric(18,2)");
             });
@@ -80,21 +152,26 @@ namespace JewelryShop.API.Data
                 b.HasIndex(r => new { r.OrderId, r.ProductVariantId }).IsUnique();
             });
 
+            modelBuilder.Entity<ShippingMethod>(b =>
+            {
+                b.HasIndex(x => x.Code).IsUnique();
+                b.Property(x => x.Price).HasColumnType("numeric(18,2)");
+                b.Property(x => x.FreeShippingThreshold).HasColumnType("numeric(18,2)");
+            });
+
             modelBuilder.Entity<Payment>()
-                  .HasIndex(p => new { p.Provider, p.ProviderSessionId });
+                .HasIndex(p => new { p.Provider, p.ProviderSessionId });
 
             modelBuilder.Entity<Payment>()
                 .HasIndex(p => new { p.Provider, p.ProviderPaymentId });
-
-            
 
             modelBuilder.Entity<ProcessedWebhookEvent>()
                 .HasIndex(x => x.StripeEventId)
                 .IsUnique();
 
             modelBuilder.Entity<AppUser>()
-    .HasIndex(u => u.Email)
-    .IsUnique();
+                .HasIndex(u => u.Email)
+                .IsUnique();
 
             modelBuilder.Entity<Order>()
                 .HasOne(o => o.User)
@@ -106,8 +183,6 @@ namespace JewelryShop.API.Data
                 .Property(o => o.CustomerEmail)
                 .HasMaxLength(256)
                 .IsRequired();
-
         }
-
     }
 }

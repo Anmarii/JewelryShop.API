@@ -10,11 +10,13 @@ import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
 import { getAdminOrders, type AdminOrderListItemDto } from "@/lib/api/orders";
 
-const statusOptions = ["", "PendingPayment", "Paid", "Shipped", "Completed", "Cancelled", "PaymentHold", "ManualReview"];
+const paymentOptions = ["", "Pending", "Authorized", "Paid", "Failed", "Refunded", "PartiallyRefunded"]
+const fulfillmentOptions = ["", "Unfulfilled", "Processing", "Packed", "ReadyToShip", "Shipped", "Delivered", "Returned"];
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<AdminOrderListItemDto[]>([]);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
+  const [fulfillmentStatusFilter, setFulfillmentStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +28,7 @@ export default function AdminOrdersPage() {
       setError(null);
 
       try {
-        const result = await getAdminOrders(1, 50, statusFilter || undefined);
+        const result = await getAdminOrders(1, 50, paymentStatusFilter || undefined, fulfillmentStatusFilter || undefined);
         if (cancelled) return;
 
         setOrders(result.items ?? []);
@@ -49,7 +51,7 @@ export default function AdminOrdersPage() {
     return () => {
       cancelled = true;
     };
-  }, [statusFilter]);
+  }, [paymentStatusFilter, fulfillmentStatusFilter]);
 
   return (
     <section className="space-y-6">
@@ -60,17 +62,32 @@ export default function AdminOrdersPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <label htmlFor="status-filter" className="text-xs text-slate-400">
-            Filtr statusu
+          <label htmlFor="payment-status-filter" className="text-xs text-slate-400">
+            Płatność
           </label>
           <select
-            id="status-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            id="payment-status-filter"
+            value={paymentStatusFilter}
+            onChange={(e) => setPaymentStatusFilter(e.target.value)}
             className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
           >
-            {statusOptions.map((status) => (
+            {paymentOptions.map((status) => (
               <option key={status || "all"} value={status}>
+                {status || "Wszystkie"}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="fulfillment-status-filter" className="text-xs text-slate-400">
+            Realizacja
+          </label>
+          <select
+            id="fulfillment-status-filter"
+            value={fulfillmentStatusFilter}
+            onChange={(e) => setFulfillmentStatusFilter(e.target.value)}
+            className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
+          >
+            {fulfillmentOptions.map((status) => (
+              <option key={status || "all2"} value={status}>
                 {status || "Wszystkie"}
               </option>
             ))}
@@ -89,12 +106,12 @@ export default function AdminOrdersPage() {
           {orders.map((order) => (
             <Card key={order.id} className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
-                <p className="text-sm font-semibold text-white">{order.id}</p>
+                <p className="text-sm font-semibold text-white">{order.orderNumber}</p>
                 <p className="text-xs text-slate-400">{order.customerName || order.customerEmail}</p>
                 <p className="text-xs text-slate-500">{formatDate(order.createdAt)}</p>
               </div>
 
-              <p className="text-sm text-slate-300">{order.status}</p>
+              <div className="text-xs text-slate-300"><p>{order.paymentStatus}</p><p>{order.fulfillmentStatus}</p></div>
               <p className="text-sm font-semibold text-primary">{formatMoney(order.totalAmount)}</p>
 
               <Button asChild variant="secondary">

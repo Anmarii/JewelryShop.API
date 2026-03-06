@@ -2,7 +2,7 @@ import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 
 import { ProductCard } from "@/components/product/ProductCard";
-import { getProducts } from "@/lib/api/products";
+import { getCollections, getProducts, type CollectionListItem } from "@/lib/api/products";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -22,18 +22,39 @@ function toInt(value: string | string[] | undefined, fallback: number) {
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const fallbackCollections: CollectionListItem[] = [
+  { id: "amber", name: "Bursztynowa", slug: "bursztynowa" },
+  { id: "pearl", name: "Perłowa", slug: "perlowa" },
+  { id: "sea", name: "Morze", slug: "morze" },
+  { id: "ocean", name: "Ocean", slug: "ocean" },
+  { id: "jungle", name: "Dżungla", slug: "jungla" },
+  { id: "tropical", name: "Las tropikalny", slug: "las-tropikalny" },
+  { id: "desert", name: "Pustynia", slug: "pustynia" },
+];
+
 export default async function ProductsPage({ searchParams }: Props) {
   noStore();
 
   const sp = (await searchParams) ?? {};
   const page = toInt(sp.page, 1);
   const pageSize = toInt(sp.pageSize, 12);
+  const selectedCollection = pickFirst(sp.collection)?.trim() || "";
 
   let data;
   let hasError = false;
 
+  let collections: CollectionListItem[] = fallbackCollections;
   try {
-    data = await getProducts(page, pageSize);
+    const apiCollections = await getCollections();
+    if (apiCollections.length > 0) {
+      collections = apiCollections;
+    }
+  } catch {
+    // fallback do statycznych nazw kolekcji
+  }
+
+  try {
+    data = await getProducts(page, pageSize, selectedCollection || undefined);
   } catch {
     hasError = true;
   }
@@ -48,8 +69,16 @@ export default async function ProductsPage({ searchParams }: Props) {
     );
   }
 
-  const prevHref = `/products?page=${Math.max(1, data.page - 1)}&pageSize=${data.pageSize}`;
-  const nextHref = `/products?page=${Math.min(Math.max(1, data.totalPages), data.page + 1)}&pageSize=${data.pageSize}`;
+  const collectionQs = selectedCollection ? `&collection=${encodeURIComponent(selectedCollection)}` : "";
+
+  const prevHref = `/products?page=${Math.max(1, data.page - 1)}&pageSize=${data.pageSize}${collectionQs}`;
+  const nextHref = `/products?page=${Math.min(Math.max(1, data.totalPages), data.page + 1)}&pageSize=${data.pageSize}${collectionQs}`;
+
+  const allProductsHref = `/products?page=1&pageSize=${data.pageSize}`;
+
+  const selectedCollectionName =
+    collections.find((x) => x.slug === selectedCollection)?.name ||
+    (selectedCollection ? selectedCollection : "Wszystkie produkty");
 
   const Pager = (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -107,6 +136,45 @@ export default async function ProductsPage({ searchParams }: Props) {
           </Link>
         </div>
       </div>
+
+      <details className="mt-8 rounded-3xl border border-border/80 bg-white p-5 shadow-soft" open>
+        <summary className="cursor-pointer list-none text-sm font-semibold text-foreground">
+          Kolekcje tematyczne — kliknij, aby rozwinąć / zwinąć
+        </summary>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            href={allProductsHref}
+            className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+              selectedCollection
+                ? "border border-border bg-white text-foreground hover:border-accent hover:text-accent"
+                : "bg-accent text-accent-foreground"
+            }`}
+          >
+            Wszystkie
+          </Link>
+
+          {collections.map((collection) => {
+            const href = `/products?page=1&pageSize=${data.pageSize}&collection=${encodeURIComponent(collection.slug)}`;
+            const active = selectedCollection === collection.slug;
+
+            return (
+              <Link
+                key={collection.id}
+                href={href}
+                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                  active
+                    ? "bg-accent text-accent-foreground"
+                    : "border border-border bg-white text-foreground hover:border-accent hover:text-accent"
+                }`}
+                title={collection.description ?? collection.name}
+              >
+                {collection.name}
+              </Link>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">Aktualnie wybrano: {selectedCollectionName}</p>
+      </details>
 
       <div className="mb-6 mt-8">{Pager}</div>
 

@@ -5,9 +5,9 @@ namespace JewelryShop.API.Application.Services.Products;
 
 public interface IProductService
 {
-    
+    Task<PagedResponse<ProductListItemResponse>> GetProductsAsync(int page, int pageSize, string? collectionSlug = null);
 
-    Task<PagedResponse<ProductListItemResponse>> GetProductsAsync(int page, int pageSize);
+    Task<List<CollectionListItemResponse>> GetCollectionsAsync();
 
     Task<ProductDetailsResponse?> GetProductBySlugAsync(string slug);
 
@@ -18,7 +18,4 @@ public interface IProductService
     Task<ProductVariantResponse?> CreateVariantAsync(Guid productId, CreateProductVariantRequest request);
     Task<ProductVariantResponse?> UpdateVariantAsync(Guid variantId, UpdateProductVariantRequest request);
     Task<ProductVariantResponse?> UpdateInventoryAsync(Guid variantId, UpdateInventoryRequest request);
-
-
 }
-

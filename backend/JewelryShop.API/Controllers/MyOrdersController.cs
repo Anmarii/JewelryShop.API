@@ -43,11 +43,16 @@ public class MyOrdersController : ControllerBase
             .Select(o => new MyOrderListItemResponse
             {
                 Id = o.Id,
+                OrderNumber = o.OrderNumber,
                 Status = o.Status.ToString(),
+                PaymentStatus = o.PaymentStatus.ToString(),
+                FulfillmentStatus = o.FulfillmentStatus.ToString(),
                 Currency = o.Currency,
                 TotalAmount = o.TotalAmount,
                 TotalQuantity = o.TotalQuantity,
-                CreatedAt = o.CreatedAt
+                CreatedAt = o.CreatedAt,
+                TrackingNumber = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingNumber).FirstOrDefault(),
+                TrackingUrl = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingUrl).FirstOrDefault()
             })
             .ToListAsync();
 

@@ -87,10 +87,10 @@ export default function OrderPage() {
           {items.map((order) => (
             <Card key={order.id} className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
-                <div className="text-sm font-semibold text-white">{order.id}</div>
+                <div className="text-sm font-semibold text-white">{order.orderNumber}</div>
                 <div className="text-xs text-slate-400">{formatDate(order.createdAt)}</div>
               </div>
-              <div className="text-sm text-slate-300">{order.status}</div>
+              <div className="text-sm text-slate-300">{order.paymentStatus} / {order.fulfillmentStatus}</div>
               <div className="text-sm font-semibold text-primary">{formatMoney(order.totalAmount)}</div>
               <Link href={`/account/orders/${order.id}`} className="text-xs text-slate-300 hover:text-white">
                 Szczegóły →

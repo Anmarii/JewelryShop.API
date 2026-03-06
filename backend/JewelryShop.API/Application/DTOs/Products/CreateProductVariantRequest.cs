@@ -4,10 +4,13 @@ namespace JewelryShop.API.Application.DTOs.Products;
 
 public class CreateProductVariantRequest
 {
+    [Required]
     [Range(0, 1_000_000)]
     public decimal Price { get; set; }
 
-    // jeśli nie podasz -> wygenerujemy GUID string jak w MVP
+    [Range(0, 1_000_000)]
+    public int Quantity { get; set; }
+
     [MaxLength(100)]
     public string? Sku { get; set; }
 
@@ -19,8 +22,4 @@ public class CreateProductVariantRequest
 
     [MaxLength(100)]
     public string? Color { get; set; }
-
-    [Range(0, 1_000_000)]
-    public int Quantity { get; set; }
 }
-

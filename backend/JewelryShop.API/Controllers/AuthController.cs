@@ -161,10 +161,36 @@ public class AuthController : ControllerBase
 
         var role = IsAdminEmail(user.Email) ? AuthRoles.Admin : AuthRoles.Customer;
         var token = _jwt.CreateToken(user.Id, user.Email, role);
+
         SetAuthCookie(token);
 
-        return Ok(new { user.Id, user.Email, user.DisplayName, role });
+        return Ok(new
+        {
+            accessToken = token,
+            user.Id,
+            user.Email,
+            user.DisplayName,
+            role
+        });
     }
+
+    //[HttpPost("login")]
+    //public async Task<IActionResult> Login([FromBody] LoginRequest req)
+    //{
+    //    var email = req.Email.Trim().ToLowerInvariant();
+
+    //    var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email);
+    //    if (user is null) return Unauthorized(new { message = "Invalid credentials." });
+
+    //    if (!PasswordHasher.Verify(req.Password, user.PasswordHash, user.PasswordSalt))
+    //        return Unauthorized(new { message = "Invalid credentials." });
+
+    //    var role = IsAdminEmail(user.Email) ? AuthRoles.Admin : AuthRoles.Customer;
+    //    var token = _jwt.CreateToken(user.Id, user.Email, role);
+    //    SetAuthCookie(token);
+
+    //    return Ok(new { user.Id, user.Email, user.DisplayName, role });
+    //}
 
     [HttpPost("logout")]
     public IActionResult Logout()

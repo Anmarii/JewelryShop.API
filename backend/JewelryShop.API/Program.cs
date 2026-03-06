@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -15,6 +15,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using JewelryShop.API.Application.Services.Payments;
 using JewelryShop.API.Application.Email;
+using JewelryShop.API.Entities;
 using Stripe;
 
 
@@ -153,7 +154,7 @@ builder.Services.AddScoped<IPaymentProvider, PayPalPaymentProvider>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
-builder.Services.AddScoped < JwtIssuer > ();
+builder.Services.AddScoped<JwtIssuer>();
 
 builder.Services.AddCors(options =>
 {
@@ -183,6 +184,57 @@ app.UseCors("DevCors");
 app.UseAuthentication();
 app.UseAuthorization();
 
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (!db.ShippingMethods.Any())
+    {
+        db.ShippingMethods.AddRange(
+            new ShippingMethod
+            {
+                Id = Guid.NewGuid(),
+                Code = "courier_standard",
+                Name = "Kurier standard",
+                Description = "Dostawa kurierska 2-3 dni robocze",
+                Price = 14.99m,
+                Carrier = "DPD",
+                EstimatedDaysMin = 2,
+                EstimatedDaysMax = 3,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ShippingMethod
+            {
+                Id = Guid.NewGuid(),
+                Code = "courier_express",
+                Name = "Kurier express",
+                Description = "Dostawa następnego dnia",
+                Price = 24.99m,
+                Carrier = "DHL",
+                EstimatedDaysMin = 1,
+                EstimatedDaysMax = 1,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ShippingMethod
+            {
+                Id = Guid.NewGuid(),
+                Code = "personal_pickup",
+                Name = "Odbiór osobisty",
+                Description = "Odbiór w salonie",
+                Price = 0m,
+                Carrier = "Pickup",
+                EstimatedDaysMin = 0,
+                EstimatedDaysMax = 0,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            }
+        );
+        db.SaveChanges();
+    }
+}
+
 app.MapControllers();
 
-app.Run();    
+app.Run();

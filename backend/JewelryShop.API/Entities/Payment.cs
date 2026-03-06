@@ -7,7 +7,7 @@ public class Payment : BaseEntity
     public PaymentProvider Provider { get; set; }
     public PaymentMethod Method { get; set; } = PaymentMethod.Card; // albo Unknown jeśli dodasz
 
-    public PaymentStatus Status { get; set; } = PaymentStatus.Created;
+    public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
 
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "EUR";

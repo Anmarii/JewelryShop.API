@@ -2,10 +2,10 @@
 
 public enum PaymentStatus
 {
-    Created = 0,
-    RequiresAction = 1,
-    Succeeded = 2,
+    Pending = 0,
+    Authorized = 1,
+    Paid = 2,
     Failed = 3,
-    Cancelled = 4,
-    Refunded = 5
+    Refunded = 4,
+    PartiallyRefunded = 5
 }

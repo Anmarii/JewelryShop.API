@@ -36,7 +36,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
         if (order is null)
             throw new OrderNotFoundException(request.OrderId);
 
-        if (order.Status != OrderStatus.PendingPayment)
+        if (order.Status != OrderStatus.Pending)
             throw new InvalidOrderStatusForPaymentException(order.Id, order.Status.ToString());
 
         // Rezerwacje stocku (jeśli nie ma aktywnych)
@@ -81,7 +81,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
             Id = Guid.NewGuid(),
             OrderId = order.Id,
             Provider = PaymentProvider.Stripe,
-            Status = PaymentStatus.Created,
+            Status = PaymentStatus.Pending,
             Currency = order.Currency,
             Amount = order.TotalAmount,
             CreatedAt = DateTime.UtcNow
@@ -133,7 +133,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
 
         payment.ProviderSessionId = session.Id;
         payment.RedirectUrl = session.Url;
-        payment.Status = PaymentStatus.RequiresAction;
+        payment.Status = PaymentStatus.Authorized;
         payment.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
@@ -240,11 +240,11 @@ public sealed class StripePaymentProvider : IPaymentProvider
             }
 
             // Jeśli order już Paid → tylko upewnij payment i koszyk, oznacz event jako processed
-            if (order.Status == OrderStatus.Paid)
+            if (order.PaymentStatus == PaymentStatus.Paid)
             {
                 if (payment is not null)
                 {
-                    payment.Status = PaymentStatus.Succeeded;
+                    payment.Status = PaymentStatus.Paid;
                     payment.UpdatedAt = DateTime.UtcNow;
                 }
 
@@ -275,7 +275,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
 
                 if (inventory is null || inventory.Quantity < reservation.Quantity)
                 {
-                    order.Status = OrderStatus.PaymentHold;
+                    order.PaymentStatus = PaymentStatus.Failed;
                     order.UpdatedAt = DateTime.UtcNow;
                     break;
                 }
@@ -287,15 +287,18 @@ public sealed class StripePaymentProvider : IPaymentProvider
                 reservation.UpdatedAt = DateTime.UtcNow;
             }
 
-            if (order.Status != OrderStatus.PaymentHold)
+            if (order.PaymentStatus != PaymentStatus.Failed)
             {
                 // Tu jest realny moment "Paid"
-                order.Status = OrderStatus.Paid;
+                order.PaymentStatus = PaymentStatus.Paid;
+                order.Status = OrderStatus.Confirmed;
+                order.FulfillmentStatus = FulfillmentStatus.Processing;
+                order.PaidAt = DateTime.UtcNow;
                 order.UpdatedAt = DateTime.UtcNow;
 
                 if (payment is not null)
                 {
-                    payment.Status = PaymentStatus.Succeeded;
+                    payment.Status = PaymentStatus.Paid;
                     payment.UpdatedAt = DateTime.UtcNow;
                 }
 

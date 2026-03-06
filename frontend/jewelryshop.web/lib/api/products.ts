@@ -6,10 +6,10 @@ export type ProductListItem = {
   slug: string;
   description: string | null;
   mainImageUrl: string | null;
-   price?: number;
+  price?: number;
   minPrice?: number;
   maxPrice?: number;
-  quantity?:number;
+  quantity?: number;
   totalQuantity?: number;
   variantsCount?: number;
   hasVariants?: boolean;
@@ -32,6 +32,14 @@ export type ProductDetails = ProductListItem & {
   quantity: number;
 };
 
+export type CollectionListItem = {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  sortOrder?: number;
+};
+
 export type PagedResponse<T> = {
   items: T[];
   page: number;
@@ -41,10 +49,16 @@ export type PagedResponse<T> = {
   hasNext: boolean;
   hasPrevious: boolean;
 };
-export async function getProducts(page = 1, pageSize = 12) {
-  return apiFetch<PagedResponse<ProductListItem>>(
-    `/api/products?page=${page}&pageSize=${pageSize}`
-  );
+
+export async function getProducts(page = 1, pageSize = 12, collection?: string) {
+  const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (collection) qs.set("collection", collection);
+
+  return apiFetch<PagedResponse<ProductListItem>>(`/api/products?${qs.toString()}`);
+}
+
+export async function getCollections() {
+  return apiFetch<CollectionListItem[]>("/api/products/collections");
 }
 
 export async function getProductBySlug(slug: string) {

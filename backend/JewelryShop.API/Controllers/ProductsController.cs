@@ -53,15 +53,6 @@ public class ProductsController : ControllerBase
             return Ok(updated);
     }
 
-    [HttpGet]
-    public async Task<ActionResult<PagedResponse<ProductListItemResponse>>> GetProducts(
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 12)
-    {
-        var result = await _productService.GetProductsAsync(page, pageSize);
-        return Ok(result);
-    }
-
     [HttpPost("{productId:guid}/variants")]
     [Authorize(Roles = AuthRoles.Admin)]
     public async Task<ActionResult<ProductVariantResponse>> CreateVariant(Guid productId, [FromBody] CreateProductVariantRequest request)
@@ -72,6 +63,23 @@ public class ProductsController : ControllerBase
             return NotFound(new { message = "Product not found." });
 
         return Ok(created);
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<PagedResponse<ProductListItemResponse>>> GetProducts(
+    [FromQuery] int page = 1,
+    [FromQuery] int pageSize = 12,
+    [FromQuery] string? collection = null)
+    {
+        var result = await _productService.GetProductsAsync(page, pageSize, collection);
+        return Ok(result);
+    }
+
+    [HttpGet("collections")]
+    public async Task<ActionResult<List<CollectionListItemResponse>>> GetCollections()
+    {
+        var result = await _productService.GetCollectionsAsync();
+        return Ok(result);
     }
 
 }

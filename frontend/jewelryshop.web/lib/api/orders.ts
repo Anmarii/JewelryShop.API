@@ -1,8 +1,23 @@
 import { apiFetch } from "@/lib/api/client";
 
+export type OrderAddressDto = {
+  fullName: string;
+  company?: string | null;
+  line1: string;
+  line2?: string | null;
+  postalCode: string;
+  city: string;
+  country: string;
+  region?: string | null;
+  phone?: string | null;
+};
+
 export type CheckoutOrderRequest = {
   customerEmail: string;
   customerName?: string | null;
+  shippingMethodCode: string;
+  billingAddress: OrderAddressDto;
+  shippingAddress: OrderAddressDto;
 };
 
 export type OrderItemDto = {
@@ -16,36 +31,90 @@ export type OrderItemDto = {
   variantAttributesSnapshot?: string;
 };
 
+export type ShipmentDto = {
+  id: string;
+  carrier: string;
+  serviceCode?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  status: string;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+};
+
+export type OrderHistoryDto = {
+  id: string;
+  field: string;
+  oldValue?: string | null;
+  newValue: string;
+  comment?: string | null;
+  changedBy?: string | null;
+  createdAt: string;
+};
+
 export type OrderDetailsDto = {
   id: string;
+  orderNumber: string;
   status: string;
+  paymentStatus: string;
+  fulfillmentStatus: string;
   currency: string;
+  subtotalAmount: number;
+  shippingAmount: number;
+  discountAmount: number;
   totalAmount: number;
   totalQuantity: number;
   createdAt: string;
+  paidAt?: string | null;
   customerEmail: string;
   customerName?: string | null;
+  shippingMethodCode?: string | null;
+  shippingMethodName?: string | null;
+  shippingCarrier?: string | null;
+  billingAddress: OrderAddressDto;
+  shippingAddress: OrderAddressDto;
+  shipments: ShipmentDto[];
+  history: OrderHistoryDto[];
   items: OrderItemDto[];
 };
 
 export type MyOrderListItemDto = {
   id: string;
+  orderNumber: string;
   status: string;
+  paymentStatus: string;
+  fulfillmentStatus: string;
   currency: string;
   totalAmount: number;
   totalQuantity: number;
   createdAt: string;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
 };
 
 export type AdminOrderListItemDto = {
   id: string;
+  orderNumber: string;
   status: string;
+  paymentStatus: string;
+  fulfillmentStatus: string;
   currency: string;
   totalAmount: number;
   totalQuantity: number;
   createdAt: string;
   customerEmail: string;
   customerName?: string | null;
+};
+
+export type ShippingMethodDto = {
+  code: string;
+  name: string;
+  description?: string | null;
+  price: number;
+  estimatedDaysMin?: number | null;
+  estimatedDaysMax?: number | null;
+  carrier?: string | null;
+  supportsPickupPoint: boolean;
 };
 
 export type PagedResponse<T> = {
@@ -54,6 +123,10 @@ export type PagedResponse<T> = {
   totalItems: number;
   items: T[];
 };
+
+export async function getShippingMethods() {
+  return apiFetch<ShippingMethodDto[]>("/api/shipping-methods", { method: "GET" });
+}
 
 export async function checkoutOrder(req: CheckoutOrderRequest) {
   return apiFetch<OrderDetailsDto>("/api/orders/checkout", {
@@ -80,21 +153,23 @@ export async function getOrders(page = 1, pageSize = 20) {
   });
 }
 
-export async function getAdminOrders(page = 1, pageSize = 20, status?: string) {
+
+export async function getAdminOrders(page = 1, pageSize = 20, paymentStatus?: string, fulfillmentStatus?: string) {
   const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
 
-  if (status) {
-    qs.set("status", status);
-  }
+  if (paymentStatus) qs.set("paymentStatus", paymentStatus);
+  if (fulfillmentStatus) qs.set("fulfillmentStatus", fulfillmentStatus);
 
   return apiFetch<PagedResponse<AdminOrderListItemDto>>(`/api/admin/orders?${qs.toString()}`, {
     method: "GET",
   });
 }
 
-export async function updateAdminOrderStatus(orderId: string, status: string) {
+
+export async function updateAdminOrderStatus(orderId: string, payload: Record<string, string | undefined>) {
   return apiFetch<OrderDetailsDto>(`/api/admin/orders/${orderId}/status`, {
     method: "PATCH",
-    body: JSON.stringify({ status }),
+    
+    body: JSON.stringify(payload),
   });
 }

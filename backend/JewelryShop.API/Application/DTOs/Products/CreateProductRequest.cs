@@ -8,12 +8,17 @@ public class CreateProductRequest
     [MaxLength(200)]
     public string Name { get; set; } = null!;
 
-    [MaxLength(2000)]
+    [MaxLength(200)]
+    public string? Slug { get; set; }
+
+    [MaxLength(4000)]
     public string? Description { get; set; }
 
-    [Range(0, 1000000)]
-    public decimal Price { get; set; }
+    [MaxLength(320)]
+    public string? MetaDescription { get; set; }
 
-    [Range(0, int.MaxValue)]
-    public int Quantity { get; set; }
+    public bool IsActive { get; set; } = true;
+
+    [Required]
+    public CreateProductVariantRequest Variant { get; set; } = new();
 }
