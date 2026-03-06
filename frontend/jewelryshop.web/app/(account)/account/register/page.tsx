@@ -56,12 +56,7 @@ export default function RegisterPage() {
     }
 
     try {
-      const user = await register({
-        displayName: displayName.trim(),
-        email: email.trim().toLowerCase(),
-        password,
-      });
-
+      const user = await register({ displayName: displayName.trim(), email: email.trim().toLowerCase(), password });
       saveAccessToken(user.accessToken);
 
       const redirectTo = orderId
@@ -77,88 +72,50 @@ export default function RegisterPage() {
   }
 
   return (
-    <section className="rounded-3xl border border-slate-800 bg-slate-900/70 p-8">
-      <h1 className="text-3xl font-semibold text-white">Utwórz konto</h1>
-      <p className="mt-2 text-sm text-slate-300">Zyskaj dostęp do historii zamówień i ofert specjalnych.</p>
+    <section className="overflow-hidden rounded-3xl border border-border bg-white shadow-card">
+      <div className="bg-orange-red p-6 text-white">
+        <p className="text-xs uppercase tracking-[0.2em] text-white/80">Konto</p>
+        <h1 className="mt-2 text-3xl font-semibold">Utwórz konto</h1>
+        <p className="mt-2 text-sm text-white/85">Zyskaj dostęp do historii zamówień i ofert specjalnych.</p>
+      </div>
 
       {!!initialEmail && (
-        <div className="mt-4 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4 text-sm text-indigo-100">
-          Rejestrując konto na adres <span className="font-semibold">{initialEmail}</span>, przypiszemy do niego
-          Twoje wcześniejsze zamówienia gościnne.
+        <div className="mx-6 mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900 md:mx-8">
+          Rejestrując konto na adres <span className="font-semibold">{initialEmail}</span>, przypiszemy do niego Twoje wcześniejsze zamówienia gościnne.
         </div>
       )}
 
-      <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+      <form className="space-y-4 p-6 md:p-8" onSubmit={onSubmit}>
         <div>
-          <label className="text-xs text-slate-400">Imię i nazwisko</label>
-          <Input
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Anna Kowalska"
-            autoComplete="name"
-            className="mt-2"
-            required
-          />
+          <label className="text-xs font-medium text-muted-foreground">Imię i nazwisko</label>
+          <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Anna Kowalska" autoComplete="name" className="mt-2" required />
         </div>
         <div>
-          <label className="text-xs text-slate-400">Email</label>
-          <Input
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            className="mt-2"
-            required
-          />
+          <label className="text-xs font-medium text-muted-foreground">Email</label>
+          <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
         </div>
         <div>
-          <label className="text-xs text-slate-400">Powtórz email</label>
-          <Input
-            value={confirmEmail}
-            onChange={(e) => setConfirmEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            className="mt-2"
-            required
-          />
+          <label className="text-xs font-medium text-muted-foreground">Powtórz email</label>
+          <Input value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
         </div>
         <div>
-          <label className="text-xs text-slate-400">Hasło</label>
-          <Input
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
-            placeholder="••••••••"
-            autoComplete="new-password"
-            className="mt-2"
-            required
-          />
+          <label className="text-xs font-medium text-muted-foreground">Hasło</label>
+          <Input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="••••••••" autoComplete="new-password" className="mt-2" required />
         </div>
         <div>
-          <label className="text-xs text-slate-400">Powtórz hasło</label>
-          <Input
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            type="password"
-            placeholder="••••••••"
-            autoComplete="new-password"
-            className="mt-2"
-            required
-          />
+          <label className="text-xs font-medium text-muted-foreground">Powtórz hasło</label>
+          <Input value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type="password" placeholder="••••••••" autoComplete="new-password" className="mt-2" required />
         </div>
 
-        {error && <p className="text-sm text-red-200">{error}</p>}
+        {error && <p className="text-sm text-red-600">{error}</p>}
 
-        <Button className="w-full" type="submit" disabled={submitting}>
+        <Button className="w-full rounded-full bg-accent text-accent-foreground hover:bg-accent/90" type="submit" disabled={submitting}>
           {submitting ? "Tworzenie konta..." : "Załóż konto"}
         </Button>
       </form>
 
-      <p className="mt-6 text-xs text-slate-400">
-        Masz już konto?{" "}
-        <Link href={loginHref} className="text-primary hover:text-primary/80">
-          Zaloguj się
-        </Link>
+      <p className="px-6 pb-7 text-xs text-muted-foreground md:px-8">
+        Masz już konto? <Link href={loginHref} className="font-semibold text-accent hover:text-accent/80">Zaloguj się</Link>
       </p>
     </section>
   );

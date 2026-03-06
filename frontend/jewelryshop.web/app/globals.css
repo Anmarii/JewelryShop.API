@@ -3,111 +3,73 @@
 @tailwind utilities;
 
 :root {
-  /* Quiet Luxury — Light (domyślne) */
-  --background: 40 30% 97%;
-  --foreground: 240 10% 12%;
+  --background: 140 20% 98%;
+  --foreground: 220 16% 12%;
 
   --card: 0 0% 100%;
-  --card-foreground: 240 10% 12%;
+  --card-foreground: 220 16% 12%;
 
   --popover: 0 0% 100%;
-  --popover-foreground: 240 10% 12%;
+  --popover-foreground: 220 16% 12%;
 
-  --border: 30 14% 86%;
-  --input: 30 14% 86%;
-  --ring: 46 65% 48%;
+  --border: 150 15% 88%;
+  --input: 150 15% 88%;
+  --ring: 148 24% 45%;
 
-  --primary: 240 10% 12%;
-  --primary-foreground: 40 30% 97%;
+  --primary: 220 18% 11%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 36 22% 92%;
-  --secondary-foreground: 240 10% 12%;
+  --secondary: 145 22% 94%;
+  --secondary-foreground: 220 16% 12%;
 
-  --muted: 36 18% 94%;
-  --muted-foreground: 240 4% 40%;
+  --muted: 145 18% 95%;
+  --muted-foreground: 220 10% 42%;
 
-  --accent: 46 65% 48%;
-  --accent-foreground: 30 30% 10%;
+  --accent: 148 24% 45%;
+  --accent-foreground: 0 0% 100%;
 
-  --destructive: 0 72% 50%;
+  --destructive: 0 78% 53%;
   --destructive-foreground: 0 0% 100%;
 
-  /* brand tokens */
-  --gold: 46 65% 48%;
-  --gold-foreground: 30 30% 10%;
+  --gold: 10 84% 57%;
+  --gold-foreground: 0 0% 100%;
 }
 
 .dark {
-  /* Quiet Luxury — Dark */
-  --background: 240 10% 6%;
-  --foreground: 40 30% 96%;
+  --background: 222 18% 10%;
+  --foreground: 145 16% 95%;
 
-  --card: 240 10% 9%;
-  --card-foreground: 40 30% 96%;
+  --card: 222 18% 13%;
+  --card-foreground: 145 16% 95%;
 
-  --popover: 240 10% 9%;
-  --popover-foreground: 40 30% 96%;
+  --popover: 222 18% 13%;
+  --popover-foreground: 145 16% 95%;
 
-  --border: 240 6% 18%;
-  --input: 240 6% 18%;
-  --ring: 46 65% 52%;
+  --border: 220 14% 24%;
+  --input: 220 14% 24%;
+  --ring: 148 30% 56%;
 
-  --primary: 40 30% 96%;
-  --primary-foreground: 240 10% 6%;
+  --primary: 145 16% 95%;
+  --primary-foreground: 222 18% 10%;
 
-  --secondary: 240 6% 14%;
-  --secondary-foreground: 40 30% 96%;
+  --secondary: 220 14% 18%;
+  --secondary-foreground: 145 16% 95%;
 
-  --muted: 240 6% 14%;
-  --muted-foreground: 240 4% 70%;
+  --muted: 220 14% 18%;
+  --muted-foreground: 220 14% 72%;
 
-  --accent: 46 65% 52%;
-  --accent-foreground: 240 10% 6%;
+  --accent: 148 30% 56%;
+  --accent-foreground: 222 18% 10%;
 
-  --destructive: 0 62% 42%;
+  --destructive: 0 70% 48%;
   --destructive-foreground: 0 0% 100%;
 
-  --gold: 46 65% 52%;
-  --gold-foreground: 240 10% 6%;
+  --gold: 10 84% 57%;
+  --gold-foreground: 0 0% 100%;
 }
 
-/* Opcjonalny theme: Twoja "Amazon night jungle" (nie jako .dark) */
-.theme-jungle {
-  --background: 166 52% 8%;
-  --foreground: 140 30% 96%;
-
-  --card: 166 46% 10%;
-  --card-foreground: 140 30% 96%;
-
-  --popover: 166 46% 10%;
-  --popover-foreground: 140 30% 96%;
-
-  --border: 160 20% 22%;
-  --input: 160 20% 22%;
-  --ring: 160 62% 40%;
-
-  --primary: 160 62% 40%;
-  --primary-foreground: 166 52% 8%;
-
-  --secondary: 44 22% 18%;
-  --secondary-foreground: 140 30% 96%;
-
-  --muted: 166 30% 14%;
-  --muted-foreground: 150 18% 78%;
-
-  --accent: 132 58% 44%;
-  --accent-foreground: 166 52% 8%;
-
-  --destructive: 0 72% 46%;
-  --destructive-foreground: 0 0% 100%;
-
-  --gold: 46 100% 55%;
-  --gold-foreground: 30 100% 12%;
-}
-
-/* mapowanie shadcn tokenów na tailwind utilities typu bg-background */
 @layer base {
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
   }
 }

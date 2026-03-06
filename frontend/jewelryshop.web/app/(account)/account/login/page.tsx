@@ -15,11 +15,7 @@ function getDefaultHomeByRole(role: UserRole) {
 function getSafeRedirect(rawRedirect: string | null, role: UserRole) {
   if (!rawRedirect) return getDefaultHomeByRole(role);
   if (!rawRedirect.startsWith("/")) return getDefaultHomeByRole(role);
-
-  if (role === "Customer" && rawRedirect.startsWith("/admin")) {
-    return "/account";
-  }
-
+  if (role === "Customer" && rawRedirect.startsWith("/admin")) return "/account";
   return rawRedirect;
 }
 
@@ -42,16 +38,9 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      const user = await login({
-        email: email.trim().toLowerCase(),
-        password,
-        rememberMe: true,
-      });
-
+      const user = await login({ email: email.trim().toLowerCase(), password, rememberMe: true });
       saveAccessToken(user.accessToken);
-
-      const target = getSafeRedirect(redirectTo, user.role);
-      router.replace(target);
+      router.replace(getSafeRedirect(redirectTo, user.role));
       router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Nie udało się zalogować.");
@@ -62,47 +51,32 @@ export default function LoginPage() {
   const registerHref = `/account/register${email ? `?email=${encodeURIComponent(email.trim())}` : ""}`;
 
   return (
-    <section className="rounded-3xl border border-slate-800 bg-slate-900/70 p-8">
-      <h1 className="text-3xl font-semibold text-white">Zaloguj się</h1>
-      <p className="mt-2 text-sm text-slate-300">Witaj ponownie! Zaloguj się, aby zobaczyć swoje zamówienia.</p>
+    <section className="overflow-hidden rounded-3xl border border-border bg-white shadow-card">
+      <div className="bg-violet-red p-6 text-white">
+        <p className="text-xs uppercase tracking-[0.2em] text-white/80">Konto</p>
+        <h1 className="mt-2 text-3xl font-semibold">Zaloguj się</h1>
+        <p className="mt-2 text-sm text-white/85">Sprawdź zamówienia, status płatności i historię zakupów.</p>
+      </div>
 
-      <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+      <form className="space-y-4 p-6 md:p-8" onSubmit={onSubmit}>
         <div>
-          <label className="text-xs text-slate-400">Email</label>
-          <Input
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            className="mt-2"
-            required
-          />
+          <label className="text-xs font-medium text-muted-foreground">Email</label>
+          <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
         </div>
         <div>
-          <label className="text-xs text-slate-400">Hasło</label>
-          <Input
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
-            placeholder="••••••••"
-            autoComplete="current-password"
-            className="mt-2"
-            required
-          />
+          <label className="text-xs font-medium text-muted-foreground">Hasło</label>
+          <Input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="••••••••" autoComplete="current-password" className="mt-2" required />
         </div>
 
-        {error && <p className="text-sm text-red-200">{error}</p>}
+        {error && <p className="text-sm text-red-600">{error}</p>}
 
-        <Button className="w-full" type="submit" disabled={submitting}>
+        <Button className="w-full rounded-full bg-accent text-accent-foreground hover:bg-accent/90" type="submit" disabled={submitting}>
           {submitting ? "Logowanie..." : "Zaloguj się"}
         </Button>
       </form>
 
-      <p className="mt-6 text-xs text-slate-400">
-        Nie masz konta?{" "}
-        <Link href={registerHref} className="text-primary hover:text-primary/80">
-          Zarejestruj się
-        </Link>
+      <p className="px-6 pb-7 text-xs text-muted-foreground md:px-8">
+        Nie masz konta? <Link href={registerHref} className="font-semibold text-accent hover:text-accent/80">Zarejestruj się</Link>
       </p>
     </section>
   );

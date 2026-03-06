@@ -1,7 +1,8 @@
-import { ProductCard } from "@/components/product/ProductCard";
 import Link from "next/link";
-import { getProducts } from "@/lib/api/products";
 import { unstable_noStore as noStore } from "next/cache";
+
+import { ProductCard } from "@/components/product/ProductCard";
+import { getProducts } from "@/lib/api/products";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -39,8 +40,8 @@ export default async function ProductsPage({ searchParams }: Props) {
 
   if (hasError || !data) {
     return (
-      <section className="mx-auto w-full max-w-6xl px-6 py-12">
-        <div className="rounded-3xl border border-destructive/40 bg-destructive/10 p-6 text-sm text-foreground">
+      <section className="mx-auto w-full max-w-6xl px-6 py-16 md:py-24">
+        <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
           Nie udało się pobrać listy produktów. Sprawdź konfigurację API.
         </div>
       </section>
@@ -53,34 +54,27 @@ export default async function ProductsPage({ searchParams }: Props) {
   const Pager = (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="text-sm text-muted-foreground">
-        Strona{" "}
-        <span className="font-semibold text-foreground">{data.page}</span> /{" "}
+        Strona <span className="font-semibold text-foreground">{data.page}</span> /{" "}
         <span className="font-semibold text-foreground">{Math.max(1, data.totalPages)}</span>
       </div>
 
       <div className="flex items-center gap-2">
         {data.hasPrevious ? (
-          <Link
-            href={prevHref}
-            className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-soft hover:opacity-95"
-          >
+          <Link href={prevHref} className="inline-flex items-center justify-center rounded-full border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition hover:border-accent hover:text-accent">
             ← Poprzednia
           </Link>
         ) : (
-          <span className="cursor-not-allowed rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+          <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 py-2 text-sm font-medium text-muted-foreground">
             ← Poprzednia
           </span>
         )}
 
         {data.hasNext ? (
-          <Link
-            href={nextHref}
-            className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground shadow-soft hover:opacity-95"
-          >
+          <Link href={nextHref} className="inline-flex items-center justify-center rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition hover:bg-accent/90">
             Następna →
           </Link>
         ) : (
-          <span className="cursor-not-allowed rounded-xl border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+          <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full border border-border bg-muted px-4 py-2 text-sm font-medium text-muted-foreground">
             Następna →
           </span>
         )}
@@ -89,58 +83,39 @@ export default async function ProductsPage({ searchParams }: Props) {
   );
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 py-12">
-      {/* HERO AMAZONII */}
-      <div className="relative mb-10 overflow-hidden rounded-3xl border border-border bg-amazon-hero shadow-card">
-        <div className="pointer-events-none absolute inset-0 bg-leaf-pattern bg-repeat opacity-70 [background-size:240px_240px]" />
-        <div className="pointer-events-none absolute inset-0 bg-rain-sheen opacity-60 animate-rain-drift" />
-        <div className="pointer-events-none absolute -inset-16 bg-white/25 blur-3xl animate-mist-pulse" />
-
-        <div className="relative p-8 sm:p-10">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
-            <span className="h-2 w-2 rounded-full bg-accent" />
-            Amazon Rainforest mood
-          </div>
-
-          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            Produkty
-          </h1>
-
-          <p className="mt-3 max-w-2xl text-sm text-muted-foreground sm:text-base">
-            Zieleń koron drzew, mokry połysk deszczu i ciepłe złoto światła. Wybierz biżuterię, która ma klimat.
+    <section className="mx-auto w-full max-w-6xl px-6 py-10 md:py-14">
+      <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
+        <div className="rounded-[2rem] border border-border/80 bg-white p-6 shadow-soft md:p-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Produkty</p>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-5xl">Nowoczesna biżuteria, lekki styl sklepu</h1>
+          <p className="mt-3 max-w-2xl text-sm text-muted-foreground md:text-base">
+            Koniec rainforest mood: jedna spójna estetyka na całej stronie. Delikatna zieleń, onyks i nowoczesne akcenty dla lepszej czytelności oraz wygody zakupów.
           </p>
-
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <span className="rounded-xl bg-primary px-4 py-2 text-sm text-primary-foreground shadow-soft">
-              Kolekcje
-            </span>
-            <span className="rounded-xl bg-gold px-4 py-2 text-sm text-gold-foreground shadow-soft">
-              Nowości ✨
-            </span>
-            <span className="rounded-xl border border-border bg-card/70 px-4 py-2 text-sm text-foreground backdrop-blur">
-              Ręcznie robione
-            </span>
+          <div className="mt-5 flex flex-wrap gap-2 text-xs font-medium">
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">#newdrop</span>
+            <span className="rounded-full bg-violet-100 px-3 py-1 text-violet-700">#style</span>
+            <span className="rounded-full bg-orange-100 px-3 py-1 text-orange-700">#sale</span>
           </div>
+        </div>
+
+        <div className="rounded-[2rem] border border-border/80 bg-violet-red p-6 text-white shadow-card md:p-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/80">Kampania dnia</p>
+          <h2 className="mt-3 text-2xl font-bold leading-tight">Warianty i nowości do -30%</h2>
+          <p className="mt-2 text-sm text-white/85">Kolory sezonu: fiolet, onyx, pomarańcz i czerwień. Oferta wygasa o 23:59.</p>
+          <Link href="/products" className="mt-6 inline-flex rounded-full bg-white px-5 py-2 text-sm font-semibold text-foreground transition hover:bg-white/90">
+            Sprawdź okazje
+          </Link>
         </div>
       </div>
 
-      {/* PAGINACJA GÓRA */}
-      <div className="mb-6">{Pager}</div>
+      <div className="mb-6 mt-8">{Pager}</div>
 
-      {/* LISTA */}
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-card">
-        <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-70" />
-
-        <div className="relative p-6">
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {data.items.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        </div>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {data.items.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
       </div>
 
-      {/* PAGINACJA DÓŁ */}
       <div className="mt-8">{Pager}</div>
     </section>
   );

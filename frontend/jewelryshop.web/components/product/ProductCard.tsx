@@ -28,74 +28,46 @@ export function ProductCard({ product }: { product: ProductListItem }) {
   const inStock = typeof quantity === "number" ? quantity > 0 : true;
 
   return (
-    <Card className="group relative flex h-full flex-col gap-4 overflow-hidden rounded-3xl border border-border bg-card shadow-soft transition hover:shadow-card">
-      
-      <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-50" />
-
+    <Card className="group flex h-full flex-col overflow-hidden rounded-3xl border border-border/80 bg-white shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-card">
       <Link href={href} className="relative block">
-        <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-border bg-muted">
+        <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
           {product.mainImageUrl ? (
             <img
               src={product.mainImageUrl}
               alt={product.name}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               loading="lazy"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-              Brak zdjęcia
-            </div>
+            <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">Brak zdjęcia</div>
           )}
 
-          {/* “jungle glow” na hover */}
-          <div className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-            <div className="absolute inset-0 bg-rain-sheen opacity-40" />
-            <div className="absolute -inset-10 bg-white/20 blur-3xl" />
+          <div className="absolute left-3 top-3 rounded-full bg-violet-red px-3 py-1 text-[11px] font-semibold text-white">
+            FLASH DEAL
           </div>
 
-          {/* Stock badge */}
-          {typeof quantity === "number" && (
-            <div className="absolute left-3 top-3">
-              {inStock ? (
-                <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-3 py-1 text-xs text-foreground backdrop-blur">
-                  <span className="h-2 w-2 rounded-full bg-accent" />
-                  {quantity} dostępnych
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-2 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1 text-xs text-foreground backdrop-blur">
-                  <span className="h-2 w-2 rounded-full bg-destructive" />
-                  Brak na stanie
-                </span>
-              )}
+          {typeof quantity === "number" && !inStock && (
+            <div className="absolute right-3 top-3 rounded-full bg-onyx px-3 py-1 text-[11px] font-semibold text-white">
+              SOLD OUT
             </div>
           )}
         </div>
       </Link>
 
-      <div className="relative flex flex-1 flex-col gap-2 px-1 pb-1">
-        <div>
-          <h3 className="text-base font-semibold text-foreground">{product.name}</h3>
-          <p className="text-xs text-muted-foreground">{product.slug}</p>
-        </div>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{product.slug}</p>
+        <h3 className="line-clamp-2 text-base font-semibold text-foreground">{product.name}</h3>
 
-        {product.description && <p className="line-clamp-3 text-sm text-muted-foreground">{product.description}</p>}
+        {product.description && <p className="line-clamp-2 text-sm text-muted-foreground">{product.description}</p>}
 
-        <div className="mt-auto flex items-center justify-between gap-3 pt-2">
-          <div className="flex flex-col">
-            {/* Cena jako “sunlight gold” */}
-            <span className="text-sm font-semibold text-gold">{getPriceLabel(product)}</span>
-
-            {/* Jeżeli quantity undefined, nie pokazujemy nic (nie zgadujemy stocku) */}
-            {typeof quantity === "number" && !inStock && (
-              <span className="text-xs text-muted-foreground">Zobacz podobne warianty</span>
-            )}
+        <div className="mt-auto flex items-end justify-between gap-3 pt-2">
+          <div>
+            <span className="text-lg font-bold text-foreground">{getPriceLabel(product)}</span>
+            {typeof quantity === "number" && inStock && <p className="text-xs text-emerald-700">{quantity} szt. dostępnych</p>}
           </div>
 
-          <Link
-            href={href}
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground shadow-soft transition hover:opacity-95"
-          >
-            Zobacz <span aria-hidden>→</span>
+          <Link href={href} className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground transition hover:border-accent hover:text-accent">
+            Zobacz
           </Link>
         </div>
       </div>
