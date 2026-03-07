@@ -1,5 +1,6 @@
 ﻿using JewelryShop.API.Application.DTOs.Carts;
 using JewelryShop.API.Application.Services.Carts;
+using JewelryShop.API.Utils;
 using Microsoft.AspNetCore.Mvc;
 
 namespace JewelryShop.API.Controllers;
@@ -25,7 +26,7 @@ public class CartsController : ControllerBase
             new CookieOptions
             {
                 HttpOnly = true,
-                Secure = Request.IsHttps,   // w DEV: jeśli API nie jest po HTTPS, cookie może nie działać przy cross-site
+                Secure = Request.IsHttps,
                 SameSite = SameSiteMode.Lax,
                 Expires = DateTimeOffset.UtcNow.AddDays(30),
                 Path = "/"
@@ -43,54 +44,31 @@ public class CartsController : ControllerBase
         });
     }
 
-    private bool TryGetCartIdFromCookie(out Guid cartId)
+    private Guid? GetCartIdFromCookieOrNull()
     {
-        cartId = default;
-
         if (!Request.Cookies.TryGetValue(CartCookieName, out var raw))
-            return false;
+            return null;
 
-        return Guid.TryParse(raw, out cartId);
-    }
-
-    /// <summary>
-    /// Zwraca cartId z cookie. Jeśli brak cookie, tworzy koszyk i ustawia cookie.
-    /// Używamy tego w endpointach, które muszą mieć koszyk (np. add item).
-    /// </summary>
-    private async Task<Guid> GetOrCreateCartIdAsync()
-    {
-        if (TryGetCartIdFromCookie(out var cartId))
-            return cartId;
-
-        var cart = await _cartService.CreateCartAsync();
-        SetCartCookie(cart.Id);
-        return cart.Id;
+        return Guid.TryParse(raw, out var cartId) ? cartId : null;
     }
 
     // GET /api/carts/current
     [HttpGet("current")]
     public async Task<ActionResult<CartResponse>> GetCurrentCart()
     {
-        if (!TryGetCartIdFromCookie(out var cartId))
-        {
-            // nie tworzymy w DB
-            return Ok(new CartResponse
-            {
-                Id = Guid.Empty,
-                Items = new(),
-                Total = 0m,
-                TotalQuantity = 0
-            });
-        }
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull();
 
         try
         {
-            return Ok(await _cartService.GetCartAsync(cartId));
+            var cart = await _cartService.GetCurrentCartAsync(userId, cartIdFromCookie);
+            SetCartCookie(cart.Id);
+            return Ok(cart);
         }
         catch (CartNotFoundException)
         {
-            // cookie było, ale koszyk zniknął → usuń cookie i zwróć pusty
             DeleteCartCookie();
+
             return Ok(new CartResponse
             {
                 Id = Guid.Empty,
@@ -105,11 +83,13 @@ public class CartsController : ControllerBase
     [HttpPost("current/items")]
     public async Task<ActionResult<CartResponse>> AddItemToCurrent([FromBody] AddCartItemRequest request)
     {
-        var cartId = await GetOrCreateCartIdAsync();
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull();
 
         try
         {
-            var cart = await _cartService.AddItemAsync(cartId, request);
+            var cart = await _cartService.AddItemToCurrentCartAsync(userId, cartIdFromCookie, request);
+            SetCartCookie(cart.Id);
             return Ok(cart);
         }
         catch (VariantNotFoundException)
@@ -134,11 +114,6 @@ public class CartsController : ControllerBase
                 maxAdditional = ex.MaxAdditional
             });
         }
-        catch (CartNotFoundException)
-        {
-            // teoretycznie nie powinno się zdarzyć po GetOrCreateCartIdAsync, ale zostawiamy
-            return NotFound(new { message = "Cart not found." });
-        }
         catch (CartConcurrencyException ex)
         {
             return Conflict(new { message = ex.Message, cartId = ex.CartId });
@@ -151,16 +126,23 @@ public class CartsController : ControllerBase
         Guid productVariantId,
         [FromBody] UpdateCartItemQuantityRequest request)
     {
-        if (!TryGetCartIdFromCookie(out var cartId))
-            return NotFound(new { message = "Cart cookie not found." });
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull();
 
         try
         {
-            var cart = await _cartService.UpdateItemQuantityAsync(cartId, productVariantId, request);
+            var cart = await _cartService.UpdateCurrentItemQuantityAsync(
+                userId,
+                cartIdFromCookie,
+                productVariantId,
+                request);
+
+            SetCartCookie(cart.Id);
             return Ok(cart);
         }
         catch (CartNotFoundException)
         {
+            DeleteCartCookie();
             return NotFound(new { message = "Cart not found." });
         }
         catch (CartItemNotFoundException)
@@ -193,16 +175,18 @@ public class CartsController : ControllerBase
     [HttpDelete("current/items/{productVariantId:guid}")]
     public async Task<ActionResult<CartResponse>> RemoveCurrentItem(Guid productVariantId)
     {
-        if (!TryGetCartIdFromCookie(out var cartId))
-            return NotFound(new { message = "Cart cookie not found." });
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull();
 
         try
         {
-            var cart = await _cartService.RemoveItemAsync(cartId, productVariantId);
+            var cart = await _cartService.RemoveCurrentItemAsync(userId, cartIdFromCookie, productVariantId);
+            SetCartCookie(cart.Id);
             return Ok(cart);
         }
         catch (CartNotFoundException)
         {
+            DeleteCartCookie();
             return NotFound(new { message = "Cart not found." });
         }
         catch (CartItemNotFoundException)
@@ -219,38 +203,35 @@ public class CartsController : ControllerBase
     [HttpPost("current/validate")]
     public async Task<ActionResult<ValidateCartResponse>> ValidateCurrentCart()
     {
-        if (!TryGetCartIdFromCookie(out var cartId))
-            return NotFound(new { message = "Cart cookie not found." });
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull();
 
         try
         {
-            var result = await _cartService.ValidateCartAsync(cartId);
+            var result = await _cartService.ValidateCurrentCartAsync(userId, cartIdFromCookie);
             return Ok(result);
         }
         catch (CartNotFoundException)
         {
+            DeleteCartCookie();
             return NotFound(new { message = "Cart not found." });
         }
     }
 
     // DELETE /api/carts/current
-    // czyści koszyk + usuwa cookie
     [HttpDelete("current")]
     public async Task<IActionResult> DeleteCurrentCart()
     {
-        if (!TryGetCartIdFromCookie(out var cartId))
-        {
-            DeleteCartCookie();
-            return NoContent();
-        }
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull();
 
         try
         {
-            await _cartService.DeleteCartAsync(cartId);
+            await _cartService.DeleteCurrentCartAsync(userId, cartIdFromCookie);
         }
         catch (CartNotFoundException)
         {
-            // nic
+            // traktujemy jak już usunięty
         }
         catch (CartConcurrencyException ex)
         {
@@ -261,6 +242,7 @@ public class CartsController : ControllerBase
         return NoContent();
     }
 
+    // POST /api/carts/forget
     [HttpPost("forget")]
     public IActionResult ForgetCartCookie()
     {

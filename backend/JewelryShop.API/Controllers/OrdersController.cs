@@ -2,15 +2,11 @@
 using JewelryShop.API.Application.DTOs.Orders;
 using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Orders;
+using JewelryShop.API.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using JewelryShop.API.Utils;
-
 
 namespace JewelryShop.API.Controllers;
-
-
-
 
 [ApiController]
 [Route("api/orders")]
@@ -25,16 +21,23 @@ public class OrdersController : ControllerBase
 
     private const string CartCookieName = "cart_id";
 
-    private bool TryGetCartIdFromCookie(out Guid cartId)
+    private Guid? GetCartIdFromCookieOrNull()
     {
-        cartId = default;
-        if (!Request.Cookies.TryGetValue(CartCookieName, out var raw)) return false;
-        return Guid.TryParse(raw, out cartId);
+        if (!Request.Cookies.TryGetValue(CartCookieName, out var raw))
+            return null;
+
+        return Guid.TryParse(raw, out var cartId) ? cartId : null;
     }
 
-    private Guid? GetCurrentUserIdOrNull()
+    private void DeleteCartCookie()
     {
-        return User.GetUserId();
+        Response.Cookies.Delete(CartCookieName, new CookieOptions
+        {
+            Path = "/",
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax
+        });
     }
 
     [HttpGet("public/{orderId:guid}")]
@@ -42,27 +45,33 @@ public class OrdersController : ControllerBase
     public async Task<ActionResult<OrderDetailsResponse>> GetPublic(Guid orderId, [FromQuery] string token)
     {
         var order = await _orders.GetOrderPublicAsync(orderId, token);
-        if (order is null) return NotFound();
+        if (order is null)
+            return NotFound();
+
         return Ok(order);
     }
 
-    // POST /api/orders/checkout  (guest allowed)
+    // POST /api/orders/checkout
     [HttpPost("checkout")]
     [AllowAnonymous]
     public async Task<ActionResult<OrderDetailsResponse>> Checkout([FromBody] CheckoutOrderRequest request)
     {
-        if (!TryGetCartIdFromCookie(out var cartId))
-            return NotFound(new { message = "Cart cookie not found." });
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull();
 
         try
         {
-            var userId = GetCurrentUserIdOrNull(); // null => guest
-            var created = await _orders.CheckoutAsync(cartId, userId, request);
-
+            var created = await _orders.CheckoutAsync(userId, cartIdFromCookie, request);
+            DeleteCartCookie();
             return Ok(created);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (CartNotFoundException)
         {
+            DeleteCartCookie();
             return NotFound(new { message = "Cart not found." });
         }
         catch (CartEmptyException)
@@ -95,7 +104,7 @@ public class OrdersController : ControllerBase
         }
     }
 
-    // GET /api/orders/{id}  (only owner or admin)
+    // GET /api/orders/{orderId}
     [HttpGet("{orderId:guid}")]
     [Authorize]
     public async Task<ActionResult<OrderDetailsResponse>> GetById(Guid orderId)
@@ -107,7 +116,8 @@ public class OrdersController : ControllerBase
         var isAdmin = User.IsInRole(AuthRoles.Admin);
 
         var order = await _orders.GetOrderForUserAsync(orderId, userId.Value, isAdmin);
-        if (order is null) return NotFound();
+        if (order is null)
+            return NotFound();
 
         return Ok(order);
     }

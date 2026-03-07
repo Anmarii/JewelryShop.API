@@ -94,3 +94,9 @@ export function removeCurrentCartItem(productVariantId: string) {
     method: "DELETE",
   });
 }
+
+export function forgetCurrentCartCookie() {
+  return apiFetch<void>("/api/carts/forget", {
+    method: "POST",
+  });
+}

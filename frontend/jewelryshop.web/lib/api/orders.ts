@@ -13,6 +13,7 @@ export type OrderAddressDto = {
 };
 
 export type CheckoutOrderRequest = {
+  cartId? : string;
   customerEmail: string;
   customerName?: string | null;
   shippingMethodCode: string;

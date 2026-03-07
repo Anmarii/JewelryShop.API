@@ -49,15 +49,11 @@ public class AuthController : ControllerBase
             CreatedAt = DateTime.UtcNow
         };
 
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
-        await _db.Orders
-            .Where(o => o.UserId == null && o.CustomerEmail == email)
-            .ExecuteUpdateAsync(s => s.SetProperty(o => o.UserId, user.Id));
-
-        await tx.CommitAsync();
+        
 
         const string role = AuthRoles.Customer;
         var token = _jwt.CreateToken(user.Id, user.Email, role);

@@ -17,6 +17,7 @@ import {
 import { checkoutOrder, getShippingMethods, type ShippingMethodDto } from "@/lib/api/orders";
 import { formatMoney } from "@/lib/format/money";
 import { startPayment } from "@/lib/api/payments";
+import { getAuthMe } from "@/lib/api/auth";
 
 type CheckoutForm = {
   fullName: string;
@@ -56,10 +57,11 @@ export default function CheckoutPage() {
 
     async function loadCheckoutData() {
       try {
-        const [cartData, cartValidation, shippingMethods] = await Promise.all([
+        const [cartData, cartValidation, shippingMethods, meResult] = await Promise.all([
           getCurrentCart(),
           validateCurrentCart(),
           getShippingMethods(),
+          getAuthMe().catch(()=>null),
         ]);
 
         if (!active) return;
@@ -70,6 +72,8 @@ export default function CheckoutPage() {
         setForm((prev) => ({
           ...prev,
           shippingMethodCode: prev.shippingMethodCode || shippingMethods[0]?.code || "",
+           fullName: prev.fullName || meResult?.displayName || "",
+           email: prev.email || meResult?.email || "",
         }));
       } catch (e) {
         console.error(e);
@@ -110,6 +114,7 @@ export default function CheckoutPage() {
 
     try {
       const order = await checkoutOrder({
+        cartId: cart?.id && cart.id == "00000000-0000-0000-0000-000000000000" ? cart.id : undefined,
         customerEmail: form.email.trim().toLowerCase(),
         customerName: form.fullName.trim() || null,
         shippingMethodCode: form.shippingMethodCode,

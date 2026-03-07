@@ -10,18 +10,22 @@ namespace JewelryShop.API.Application.Services.Orders;
 public sealed class OrderService : IOrderService
 {
     private readonly AppDbContext _db;
+    private readonly ICartService _cartService;
 
-    public OrderService(AppDbContext db)
+    public OrderService(AppDbContext db, ICartService cartService)
     {
         _db = db;
+        _cartService = cartService;
     }
 
     public async Task<OrderDetailsResponse?> GetOrderPublicAsync(Guid orderId, string token)
     {
-        if (string.IsNullOrWhiteSpace(token)) return null;
+        if (string.IsNullOrWhiteSpace(token))
+            return null;
 
         var order = await LoadOrderQuery().FirstOrDefaultAsync(o => o.Id == orderId);
-        if (order is null) return null;
+        if (order is null)
+            return null;
 
         if (!CryptographicOperations.FixedTimeEquals(
                 System.Text.Encoding.UTF8.GetBytes(order.PublicToken),
@@ -34,44 +38,93 @@ public sealed class OrderService : IOrderService
         return MapOrder(order);
     }
 
-    public async Task<OrderDetailsResponse> CheckoutAsync(Guid cartId, Guid? userId, CheckoutOrderRequest request)
+    public async Task<OrderDetailsResponse> CheckoutAsync(Guid? userId, Guid? cartIdFromCookie, CheckoutOrderRequest request)
     {
         var email = (request.CustomerEmail ?? string.Empty).Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(email)) throw new ArgumentException("CustomerEmail is required.");
+        if (string.IsNullOrWhiteSpace(email))
+            throw new ArgumentException("CustomerEmail is required.");
 
         if (string.IsNullOrWhiteSpace(request.ShippingMethodCode))
             throw new ArgumentException("ShippingMethodCode is required.");
 
-        var shippingMethod = await _db.ShippingMethods.AsNoTracking()
+        var shippingMethod = await _db.ShippingMethods
+            .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Code == request.ShippingMethodCode && x.IsActive);
+
         if (shippingMethod is null)
             throw new ArgumentException("Invalid shipping method.");
 
         var now = DateTime.UtcNow;
 
+        // Jedno wspólne źródło prawdy dla current cart
+        var resolvedCart = await _cartService.ResolveCurrentCartEntityAsync(
+            userId,
+            cartIdFromCookie,
+            createIfMissing: false);
+
         var cart = await _db.Carts
             .Include(c => c.Items)
                 .ThenInclude(i => i.ProductVariant)
-            .FirstOrDefaultAsync(c => c.Id == cartId);
+            .FirstOrDefaultAsync(c => c.Id == resolvedCart.Id && !c.IsCheckedOut);
 
-        if (cart is null) throw new CartNotFoundException(cartId);
-        if (cart.Items.Count == 0) throw new CartEmptyException(cartId);
+        if (cart is null)
+            throw new CartNotFoundException(resolvedCart.Id);
+
+        if (cart.Items.Count == 0)
+            throw new CartEmptyException(cart.Id);
 
         decimal subtotal = 0m;
         int qty = 0;
 
         foreach (var item in cart.Items)
         {
-            if (item.ProductVariant is null) throw new VariantNotFoundException(item.ProductVariantId);
-            if (item.Quantity <= 0) throw new InvalidQuantityException($"Invalid quantity: {item.Quantity}");
+            if (item.ProductVariant is null)
+                throw new VariantNotFoundException(item.ProductVariantId);
+
+            if (item.Quantity <= 0)
+                throw new InvalidQuantityException($"Invalid quantity: {item.Quantity}");
+
+            // kontrola produktu aktywnego
+            var variantData = await _db.ProductVariants
+                .AsNoTracking()
+                .Where(v => v.Id == item.ProductVariantId)
+                .Select(v => new
+                {
+                    ProductIsActive = v.Product.IsActive,
+                    Available = v.InventoryItem != null ? v.InventoryItem.Quantity : 0,
+                    ProductName = v.Product.Name,
+                    v.Sku,
+                    v.Size,
+                    v.Material,
+                    v.Color
+                })
+                .FirstOrDefaultAsync();
+
+            if (variantData is null)
+                throw new VariantNotFoundException(item.ProductVariantId);
+
+            if (!variantData.ProductIsActive)
+                throw new InactiveProductException("Product is inactive.");
+
+            if (item.Quantity > variantData.Available)
+            {
+                throw new NotEnoughStockException(
+                    variantId: item.ProductVariantId,
+                    requested: item.Quantity,
+                    available: variantData.Available,
+                    currentInCart: item.Quantity
+                );
+            }
 
             subtotal += item.UnitPrice * item.Quantity;
             qty += item.Quantity;
         }
 
-        var shippingAmount = shippingMethod.FreeShippingThreshold.HasValue && subtotal >= shippingMethod.FreeShippingThreshold.Value
-            ? 0m
-            : shippingMethod.Price;
+        var shippingAmount =
+            shippingMethod.FreeShippingThreshold.HasValue &&
+            subtotal >= shippingMethod.FreeShippingThreshold.Value
+                ? 0m
+                : shippingMethod.Price;
 
         var order = new Order
         {
@@ -117,7 +170,22 @@ public sealed class OrderService : IOrderService
 
         foreach (var ci in cart.Items)
         {
-            var v = ci.ProductVariant!;
+            var variantSnapshot = await _db.ProductVariants
+                .AsNoTracking()
+                .Where(v => v.Id == ci.ProductVariantId)
+                .Select(v => new
+                {
+                    ProductName = v.Product.Name,
+                    v.Sku,
+                    v.Size,
+                    v.Material,
+                    v.Color
+                })
+                .FirstOrDefaultAsync();
+
+            if (variantSnapshot is null)
+                throw new VariantNotFoundException(ci.ProductVariantId);
+
             _db.OrderItems.Add(new OrderItem
             {
                 Id = Guid.NewGuid(),
@@ -126,9 +194,9 @@ public sealed class OrderService : IOrderService
                 Quantity = ci.Quantity,
                 UnitPriceSnapshot = ci.UnitPrice,
                 LineTotalSnapshot = ci.UnitPrice * ci.Quantity,
-                SkuSnapshot = v.Sku,
-                ProductNameSnapshot = "(TODO: product name snapshot)",
-                VariantAttributesSnapshot = $"{v.Size} {v.Material} {v.Color}".Trim(),
+                SkuSnapshot = variantSnapshot.Sku,
+                ProductNameSnapshot = variantSnapshot.ProductName,
+                VariantAttributesSnapshot = $"{variantSnapshot.Size} {variantSnapshot.Material} {variantSnapshot.Color}".Trim(),
                 CreatedAt = now
             });
 
@@ -144,7 +212,12 @@ public sealed class OrderService : IOrderService
             });
         }
 
+        // Zamknięcie koszyka po checkout
+        cart.IsCheckedOut = true;
+        cart.UpdatedAt = now;
+
         await _db.SaveChangesAsync();
+
         return await MapOrderDetailsAsync(order.Id);
     }
 
@@ -159,7 +232,8 @@ public sealed class OrderService : IOrderService
 
     private IQueryable<Order> LoadOrderQuery()
     {
-        return _db.Orders.AsNoTracking()
+        return _db.Orders
+            .AsNoTracking()
             .Include(o => o.Items)
             .Include(o => o.Shipments)
             .Include(o => o.StatusHistory.OrderByDescending(h => h.CreatedAt));
@@ -245,16 +319,19 @@ public sealed class OrderService : IOrderService
                 ShippedAt = s.ShippedAt,
                 DeliveredAt = s.DeliveredAt
             }).ToList(),
-            History = order.StatusHistory.OrderByDescending(h => h.CreatedAt).Select(h => new OrderStatusHistoryResponse
-            {
-                Id = h.Id,
-                Field = h.Field,
-                OldValue = h.OldValue,
-                NewValue = h.NewValue,
-                Comment = h.Comment,
-                ChangedBy = h.ChangedBy,
-                CreatedAt = h.CreatedAt
-            }).ToList(),
+            History = order.StatusHistory
+                .OrderByDescending(h => h.CreatedAt)
+                .Select(h => new OrderStatusHistoryResponse
+                {
+                    Id = h.Id,
+                    Field = h.Field,
+                    OldValue = h.OldValue,
+                    NewValue = h.NewValue,
+                    Comment = h.Comment,
+                    ChangedBy = h.ChangedBy,
+                    CreatedAt = h.CreatedAt
+                })
+                .ToList(),
             Items = order.Items.Select(i => new OrderItemResponse
             {
                 Id = i.Id,

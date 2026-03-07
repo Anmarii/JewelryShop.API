@@ -9,7 +9,10 @@ public sealed class CartService : ICartService
 {
     private readonly AppDbContext _db;
 
-    public CartService(AppDbContext db) => _db = db;
+    public CartService(AppDbContext db)
+    {
+        _db = db;
+    }
 
     // =========================
     // Public API
@@ -20,13 +23,14 @@ public sealed class CartService : ICartService
         var cart = new Cart
         {
             Id = Guid.NewGuid(),
+            UserId = null,
+            IsCheckedOut = false,
             CreatedAt = DateTime.UtcNow
         };
 
         _db.Carts.Add(cart);
         await _db.SaveChangesAsync();
 
-        // Od razu zwracamy DTO z lekkiego zapytania (albo prosty pusty response)
         return new CartResponse
         {
             Id = cart.Id,
@@ -38,7 +42,6 @@ public sealed class CartService : ICartService
 
     public async Task<CartResponse> GetCartAsync(Guid cartId)
     {
-        // GET nie powinien modyfikować DB (sanitize). Zrobimy tylko lekki read.
         var dto = await GetCartDtoAsync(cartId);
         if (dto is null)
             throw new CartNotFoundException(cartId);
@@ -51,12 +54,10 @@ public sealed class CartService : ICartService
         if (request.Quantity < 1)
             throw new InvalidQuantityException("Quantity must be at least 1.");
 
-        // 1) load cart for write: tylko Items (bez Variant/Product/Images/Inventory)
         var cart = await LoadCartForWriteAsync(cartId);
         if (cart is null)
             throw new CartNotFoundException(cartId);
 
-        // 2) rules data: minimalny query po variantId (product active + stock + price)
         var vr = await GetVariantRulesAsync(request.ProductVariantId);
         if (vr is null)
             throw new VariantNotFoundException(request.ProductVariantId);
@@ -64,17 +65,20 @@ public sealed class CartService : ICartService
         if (!vr.IsProductActive)
             throw new InactiveProductException("Product is inactive.");
 
-        // 3) stock rule: current in cart + add <= stock
-        var currentInCart = cart.Items.FirstOrDefault(i => i.ProductVariantId == request.ProductVariantId)?.Quantity ?? 0;
+        var currentInCart = cart.Items
+            .FirstOrDefault(i => i.ProductVariantId == request.ProductVariantId)?.Quantity ?? 0;
+
         var requested = currentInCart + request.Quantity;
 
         if (requested > vr.AvailableQuantity)
+        {
             throw new NotEnoughStockException(
                 variantId: request.ProductVariantId,
                 requested: requested,
                 available: vr.AvailableQuantity,
                 currentInCart: currentInCart
             );
+        }
 
         var existing = cart.Items.FirstOrDefault(i => i.ProductVariantId == request.ProductVariantId);
 
@@ -102,7 +106,6 @@ public sealed class CartService : ICartService
         cart.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
-        // 4) lekki read DTO po zapisie
         return (await GetCartDtoAsync(cartId)) ?? throw new CartNotFoundException(cartId);
     }
 
@@ -127,12 +130,14 @@ public sealed class CartService : ICartService
             throw new InactiveProductException("Product is inactive.");
 
         if (request.Quantity > vr.AvailableQuantity)
+        {
             throw new NotEnoughStockException(
                 variantId: productVariantId,
                 requested: request.Quantity,
                 available: vr.AvailableQuantity,
                 currentInCart: item.Quantity
             );
+        }
 
         item.Quantity = request.Quantity;
         item.UpdatedAt = DateTime.UtcNow;
@@ -163,8 +168,9 @@ public sealed class CartService : ICartService
 
     public async Task DeleteCartAsync(Guid cartId)
     {
-        // usuń cart + items (zakładam cascade). Jeśli nie masz cascade, usuń items ręcznie.
-        var cart = await _db.Carts.FirstOrDefaultAsync(c => c.Id == cartId);
+        var cart = await _db.Carts
+            .FirstOrDefaultAsync(c => c.Id == cartId && !c.IsCheckedOut);
+
         if (cart is null)
             throw new CartNotFoundException(cartId);
 
@@ -174,25 +180,29 @@ public sealed class CartService : ICartService
 
     public async Task<ValidateCartResponse> ValidateCartAsync(Guid cartId)
     {
-        // 1) szybkie sprawdzenie czy koszyk istnieje (opcjonalnie, ale czytelne)
-        var cartExists = await _db.Carts.AsNoTracking().AnyAsync(c => c.Id == cartId);
+        var cartExists = await _db.Carts
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == cartId && !c.IsCheckedOut);
+
         if (!cartExists)
             throw new CartNotFoundException(cartId);
 
-        // 2) Jeden SELECT z LEFT JOINami, wszystko co potrzebne do walidacji
         var rows = await (
             from ci in _db.CartItems.AsNoTracking()
             where ci.CartId == cartId
-            join v in _db.ProductVariants.AsNoTracking() on ci.ProductVariantId equals v.Id into vj
+
+            join v in _db.ProductVariants.AsNoTracking()
+                on ci.ProductVariantId equals v.Id into vj
             from v in vj.DefaultIfEmpty()
 
-            join p in _db.Products.AsNoTracking() on v.ProductId equals p.Id into pj
+            join p in _db.Products.AsNoTracking()
+                on v.ProductId equals p.Id into pj
             from p in pj.DefaultIfEmpty()
 
-            join inv in _db.InventoryItems.AsNoTracking() on v.Id equals inv.ProductVariantId into invj
+            join inv in _db.InventoryItems.AsNoTracking()
+                on v.Id equals inv.ProductVariantId into invj
             from inv in invj.DefaultIfEmpty()
 
-                // main image: subquery w SELECT (wciąż w 1 SQL; zwykle OUTER APPLY / correlated subquery)
             select new
             {
                 ci.ProductVariantId,
@@ -206,7 +216,6 @@ public sealed class CartService : ICartService
                 CurrentUnitPrice = v != null ? v.Price : 0m,
                 AvailableQuantity = inv != null ? inv.Quantity : 0,
 
-                // jeśli chcesz – możesz też zwracać nazwę/sku do komunikatów
                 Sku = v != null ? v.Sku : null,
                 ProductName = p != null ? p.Name : null,
                 ProductSlug = p != null ? p.Slug : null,
@@ -215,7 +224,7 @@ public sealed class CartService : ICartService
                     ? _db.ProductImages
                         .AsNoTracking()
                         .Where(img => img.ProductId == p.Id)
-                        .OrderByDescending(img => img.IsMain)   // IsMain najpierw
+                        .OrderByDescending(img => img.IsMain)
                         .ThenBy(img => img.SortOrder)
                         .Select(img => img.Url)
                         .FirstOrDefault()
@@ -225,7 +234,10 @@ public sealed class CartService : ICartService
         .OrderBy(x => x.CreatedAt)
         .ToListAsync();
 
-        var response = new ValidateCartResponse { CartId = cartId };
+        var response = new ValidateCartResponse
+        {
+            CartId = cartId
+        };
 
         foreach (var x in rows)
         {
@@ -243,7 +255,6 @@ public sealed class CartService : ICartService
                 PriceChanged = priceChanged
             };
 
-            // 1) variant missing
             if (!x.VariantExists)
             {
                 itemResult.Issues.Add(new CartValidationIssue
@@ -256,7 +267,6 @@ public sealed class CartService : ICartService
                 continue;
             }
 
-            // 2) product inactive
             if (!x.IsProductActive)
             {
                 itemResult.Issues.Add(new CartValidationIssue
@@ -266,7 +276,6 @@ public sealed class CartService : ICartService
                 });
             }
 
-            // 3) stock
             if (x.AvailableQuantity <= 0)
             {
                 itemResult.Issues.Add(new CartValidationIssue
@@ -285,7 +294,6 @@ public sealed class CartService : ICartService
                 });
             }
 
-            // 4) price changed (warning)
             if (priceChanged)
             {
                 itemResult.Issues.Add(new CartValidationIssue
@@ -298,26 +306,162 @@ public sealed class CartService : ICartService
             response.Items.Add(itemResult);
         }
 
-        // blokery checkout
         bool hasBlockingErrors = response.Items.Any(x =>
             x.Issues.Any(i =>
                 i.Code is "VARIANT_NOT_FOUND" or "INACTIVE_PRODUCT" or "OUT_OF_STOCK" or "QTY_EXCEEDS_STOCK"));
 
-        bool hasWarnings = response.Items.Any(x => x.Issues.Any(i => i.Code is "PRICE_CHANGED"));
+        bool hasWarnings = response.Items.Any(x =>
+            x.Issues.Any(i => i.Code is "PRICE_CHANGED"));
 
         response.IsValid = !hasBlockingErrors;
         response.HasWarnings = hasWarnings;
 
         return response;
     }
+
+    // =========================
+    // Current-cart aware API
+    // =========================
+
+    public async Task<CartResponse> GetCurrentCartAsync(Guid? userId, Guid? cartIdFromCookie)
+    {
+        var cart = await ResolveCurrentCartEntityAsync(userId, cartIdFromCookie, createIfMissing: false);
+        return (await GetCartDtoAsync(cart.Id)) ?? throw new CartNotFoundException(cart.Id);
+    }
+
+    public async Task<CartResponse> AddItemToCurrentCartAsync(Guid? userId, Guid? cartIdFromCookie, AddCartItemRequest request)
+    {
+        var cart = await ResolveCurrentCartEntityAsync(userId, cartIdFromCookie, createIfMissing: true);
+        return await AddItemAsync(cart.Id, request);
+    }
+
+    public async Task<CartResponse> UpdateCurrentItemQuantityAsync(
+        Guid? userId,
+        Guid? cartIdFromCookie,
+        Guid productVariantId,
+        UpdateCartItemQuantityRequest request)
+    {
+        var cart = await ResolveCurrentCartEntityAsync(userId, cartIdFromCookie, createIfMissing: false);
+        return await UpdateItemQuantityAsync(cart.Id, productVariantId, request);
+    }
+
+    public async Task<CartResponse> RemoveCurrentItemAsync(Guid? userId, Guid? cartIdFromCookie, Guid productVariantId)
+    {
+        var cart = await ResolveCurrentCartEntityAsync(userId, cartIdFromCookie, createIfMissing: false);
+        return await RemoveItemAsync(cart.Id, productVariantId);
+    }
+
+    public async Task<ValidateCartResponse> ValidateCurrentCartAsync(Guid? userId, Guid? cartIdFromCookie)
+    {
+        var cart = await ResolveCurrentCartEntityAsync(userId, cartIdFromCookie, createIfMissing: false);
+        return await ValidateCartAsync(cart.Id);
+    }
+
+    public async Task DeleteCurrentCartAsync(Guid? userId, Guid? cartIdFromCookie)
+    {
+        var cart = await ResolveCurrentCartEntityAsync(userId, cartIdFromCookie, createIfMissing: false);
+        await DeleteCartAsync(cart.Id);
+    }
+
+    public async Task<Cart> ResolveCurrentCartEntityAsync(Guid? userId, Guid? cartIdFromCookie, bool createIfMissing)
+    {
+        Cart? cookieCart = null;
+        Cart? userCart = null;
+
+        if (cartIdFromCookie.HasValue)
+        {
+            cookieCart = await _db.Carts
+                .Include(c => c.Items)
+                .FirstOrDefaultAsync(c =>
+                    c.Id == cartIdFromCookie.Value &&
+                    !c.IsCheckedOut);
+        }
+
+        if (userId.HasValue)
+        {
+            userCart = await _db.Carts
+                .Include(c => c.Items)
+                .FirstOrDefaultAsync(c =>
+                    c.UserId == userId.Value &&
+                    !c.IsCheckedOut);
+        }
+
+        // GOŚĆ
+        if (!userId.HasValue)
+        {
+            if (cookieCart is not null && cookieCart.UserId == null)
+                return cookieCart;
+
+            if (!createIfMissing)
+                throw new CartNotFoundException(cartIdFromCookie ?? Guid.Empty);
+
+            var guestCart = new Cart
+            {
+                Id = Guid.NewGuid(),
+                UserId = null,
+                IsCheckedOut = false,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.Carts.Add(guestCart);
+            await _db.SaveChangesAsync();
+
+            return guestCart;
+        }
+
+        // USER ZALOGOWANY I MA JUŻ SWÓJ CART
+        if (userCart is not null)
+        {
+            if (cookieCart is not null &&
+                cookieCart.Id != userCart.Id &&
+                cookieCart.UserId == null)
+            {
+                MergeCartItems(cookieCart, userCart);
+                _db.Carts.Remove(cookieCart);
+                await _db.SaveChangesAsync();
+            }
+
+            return userCart;
+        }
+
+        // USER ZALOGOWANY, NIE MA USER CART, ALE MA GUEST CART
+        if (cookieCart is not null && cookieCart.UserId == null)
+        {
+            cookieCart.UserId = userId.Value;
+            cookieCart.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+
+            return cookieCart;
+        }
+
+        // USER ZALOGOWANY, NIE MA NIC
+        if (!createIfMissing)
+            throw new CartNotFoundException(cartIdFromCookie ?? Guid.Empty);
+
+        var newUserCart = new Cart
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId.Value,
+            IsCheckedOut = false,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.Carts.Add(newUserCart);
+        await _db.SaveChangesAsync();
+
+        return newUserCart;
+    }
+
     // =========================
     // Queries (Light)
     // =========================
 
     private Task<Cart?> LoadCartForWriteAsync(Guid cartId)
-        => _db.Carts
-            .Include(c => c.Items) // TYLKO items, nic więcej
-            .FirstOrDefaultAsync(c => c.Id == cartId);
+    {
+        return _db.Carts
+            .Include(c => c.Items)
+            .FirstOrDefaultAsync(c => c.Id == cartId && !c.IsCheckedOut);
+    }
 
     private sealed record VariantRules(
         bool IsProductActive,
@@ -326,25 +470,27 @@ public sealed class CartService : ICartService
     );
 
     private Task<VariantRules?> GetVariantRulesAsync(Guid variantId)
-        => _db.ProductVariants
+    {
+        return _db.ProductVariants
             .AsNoTracking()
             .Where(v => v.Id == variantId)
             .Select(v => new VariantRules(
-    v.Product.IsActive,
-    v.InventoryItem != null ? v.InventoryItem.Quantity : 0,
-    v.Price
+                v.Product.IsActive,
+                v.InventoryItem != null ? v.InventoryItem.Quantity : 0,
+                v.Price
             ))
             .FirstOrDefaultAsync();
+    }
 
     // =========================
-    // Cart DTO projection (the key!)
+    // Cart DTO projection
     // =========================
 
     private Task<CartResponse?> GetCartDtoAsync(Guid cartId)
     {
         return _db.Carts
             .AsNoTracking()
-            .Where(c => c.Id == cartId)
+            .Where(c => c.Id == cartId && !c.IsCheckedOut)
             .Select(c => new CartResponse
             {
                 Id = c.Id,
@@ -353,30 +499,58 @@ public sealed class CartService : ICartService
                     .Select(i => new CartItemResponse
                     {
                         ProductVariantId = i.ProductVariantId,
-
                         ProductName = i.ProductVariant!.Product.Name,
                         ProductSlug = i.ProductVariant.Product.Slug,
-
                         MainImageUrl = i.ProductVariant.Product.Images
-                            .OrderBy(img => img.SortOrder)
+                            .OrderByDescending(img => img.IsMain)
+                            .ThenBy(img => img.SortOrder)
                             .Select(img => img.Url)
                             .FirstOrDefault(),
-
                         Sku = i.ProductVariant.Sku,
-
                         Quantity = i.Quantity,
-                        AvailableQuantity = i.ProductVariant.InventoryItem != null ? i.ProductVariant.InventoryItem.Quantity : 0,
+                        AvailableQuantity = i.ProductVariant.InventoryItem != null
+                            ? i.ProductVariant.InventoryItem.Quantity
+                            : 0,
                         IsActive = i.ProductVariant.Product.IsActive,
-
-                        // u Ciebie w UI "snapshot" jest livePrice. Nazwa jest myląca, ale zostawiamy:
                         UnitPrice = i.ProductVariant.Price,
                         LineTotal = i.ProductVariant.Price * i.Quantity
                     })
                     .ToList(),
-
                 Total = c.Items.Sum(i => i.ProductVariant!.Price * i.Quantity),
                 TotalQuantity = c.Items.Sum(i => i.Quantity)
             })
             .FirstOrDefaultAsync();
+    }
+
+    private void MergeCartItems(Cart sourceCart, Cart targetCart)
+    {
+        foreach (var sourceItem in sourceCart.Items)
+        {
+            var existingTargetItem = targetCart.Items
+                .FirstOrDefault(x => x.ProductVariantId == sourceItem.ProductVariantId);
+
+            if (existingTargetItem is null)
+            {
+                var newItem = new CartItem
+                {
+                    Id = Guid.NewGuid(),
+                    CartId = targetCart.Id,
+                    ProductVariantId = sourceItem.ProductVariantId,
+                    Quantity = sourceItem.Quantity,
+                    UnitPrice = sourceItem.UnitPrice,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                _db.CartItems.Add(newItem);
+                targetCart.Items.Add(newItem);
+            }
+            else
+            {
+                existingTargetItem.Quantity += sourceItem.Quantity;
+                existingTargetItem.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        targetCart.UpdatedAt = DateTime.UtcNow;
     }
 }
