@@ -17,8 +17,10 @@ export type CheckoutOrderRequest = {
   customerEmail: string;
   customerName?: string | null;
   shippingMethodCode: string;
-  billingAddress: OrderAddressDto;
-  shippingAddress: OrderAddressDto;
+  useDefaultAddress?: boolean;
+  saveAsDefaultAddress?: boolean;
+  billingAddress?: OrderAddressDto;
+  shippingAddress?: OrderAddressDto;
 };
 
 export type OrderItemDto = {
@@ -77,6 +79,8 @@ export type OrderDetailsDto = {
   shipments: ShipmentDto[];
   history: OrderHistoryDto[];
   items: OrderItemDto[];
+  canRetryPayment?: boolean;
+  canCancel?: boolean;
 };
 
 export type MyOrderListItemDto = {
@@ -91,6 +95,8 @@ export type MyOrderListItemDto = {
   createdAt: string;
   trackingNumber?: string | null;
   trackingUrl?: string | null;
+  canRetryPayment?: boolean;
+  canCancel?: boolean;
 };
 
 export type AdminOrderListItemDto = {
@@ -172,5 +178,19 @@ export async function updateAdminOrderStatus(orderId: string, payload: Record<st
     method: "PATCH",
     
     body: JSON.stringify(payload),
+  });
+}
+
+
+export async function retryOrderPayment(orderId: string, provider: "Stripe" | "PayPal" = "Stripe") {
+  return apiFetch<{ redirectUrl: string }>(`/api/account/orders/${orderId}/retry-payment`, {
+    method: "POST",
+    body: JSON.stringify({ provider }),
+  });
+
+}
+export async function cancelOrder(orderId: string) {
+  return apiFetch<void>(`/api/account/orders/${orderId}/cancel`, {
+    method: "POST",
   });
 }

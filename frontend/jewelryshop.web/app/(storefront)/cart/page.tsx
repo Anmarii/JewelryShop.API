@@ -106,6 +106,12 @@ export default function CartPage() {
     }
   }
 
+  const firstProductSlug = cart?.items.find((x) => x.productSlug)?.productSlug;
+  const firstProductAnchor = firstProductSlug ? encodeURIComponent(firstProductSlug) : null;
+  const continueShoppingHref = firstProductSlug
+    ? `/products#product-${firstProductAnchor}`
+    : "/products";
+
   return (
     <section className="mx-auto w-full max-w-6xl px-6 py-12">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
@@ -113,7 +119,7 @@ export default function CartPage() {
           <h1 className="text-3xl font-semibold text-white">Koszyk</h1>
           <p className="text-sm text-slate-300">Sprawdź produkty przed przejściem do płatności.</p>
         </div>
-        <Link href="/products" className="text-sm text-primary hover:text-primary/80">
+        <Link href={continueShoppingHref} className="text-sm text-primary hover:text-primary/80">
           Kontynuuj zakupy →
         </Link>
       </div>

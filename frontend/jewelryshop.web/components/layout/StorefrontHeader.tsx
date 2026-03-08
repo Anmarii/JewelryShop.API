@@ -65,7 +65,7 @@ export function StorefrontHeader() {
                 <nav className="mt-6 flex flex-col gap-2 text-sm">
                   <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Nowości</Link>
                   <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Kampanie</Link>
-                  <div onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><CartNavLink /></div>
+                  <div onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><CartNavLink showPreview={false} /></div>
                   <Link href="/account" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Konto</Link>
 
                   <div className="my-2 h-px bg-border" />

@@ -56,6 +56,14 @@ public sealed class OrderService : IOrderService
 
         var now = DateTime.UtcNow;
 
+        AppUser? user = null;
+        if (userId.HasValue)
+        {
+            user = await _db.Users.FirstOrDefaultAsync(u=> u.Id == userId.Value);
+        }
+
+        var (billingAddress, shippingAddress) = ResolveCheckoutAddresses(request, user);
+        
         // Jedno wspólne źródło prawdy dla current cart
         var resolvedCart = await _cartService.ResolveCurrentCartEntityAsync(
             userId,
@@ -146,8 +154,8 @@ public sealed class OrderService : IOrderService
             ShippingMethodCode = shippingMethod.Code,
             ShippingMethodName = shippingMethod.Name,
             ShippingCarrier = shippingMethod.Carrier,
-            BillingAddress = MapAddress(request.BillingAddress),
-            ShippingAddress = MapAddress(request.ShippingAddress),
+            BillingAddress = MapAddress(billingAddress),
+            ShippingAddress = MapAddress(shippingAddress),
             PublicToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
             PublicTokenExpiresAt = DateTime.UtcNow.AddDays(14),
             CreatedAt = now,
@@ -212,6 +220,15 @@ public sealed class OrderService : IOrderService
             });
         }
 
+        if (user is not null)
+        {
+            var hasDefaultAddress = HasUserDefaultAddress(user);
+            if (request.SaveAsDefaultAddress || !hasDefaultAddress)
+            {
+                ApplyDefaultAddress(user, shippingAddress);
+                user.UpdatedAt = now;
+            }
+        } 
         // Zamknięcie koszyka po checkout
         cart.IsCheckedOut = true;
         cart.UpdatedAt = now;
@@ -247,6 +264,61 @@ public sealed class OrderService : IOrderService
         return MapOrder(order);
     }
 
+    private static (OrderAddressDto BillingAddress, OrderAddressDto ShippingAddress)
+        ResolveCheckoutAddresses( CheckoutOrderRequest request, AppUser? user)
+    {
+        if(request.UseDafaultAddress)
+        {
+            if (user is null || !HasUserDefaultAddress(user))
+                throw new ArgumentException("Default address is not avaible for this user.");
+
+            var defaultAddress = MapDefaultAddress(user);
+            return (defaultAddress, defaultAddress);
+        }
+        if (request.BillingAddress is null || request.ShippingAddress is null)
+            throw new ArgumentException(" BillingAddres and ShippingAddress are required.");
+        return (request.BillingAddress, request.ShippingAddress);
+
+    }
+
+    private static bool HasUserDefaultAddress( AppUser user)
+    {
+        return !string.IsNullOrWhiteSpace(user.DefaultAddressFullName)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressLine1)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressPostalCode)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressCity)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressCountry);
+    }
+
+    private static OrderAddressDto MapDefaultAddress (AppUser user)
+    {
+        return new OrderAddressDto
+        {
+            FullName = user.DefaultAddressFullName!,
+            Company = user.DefaultAddressCompany,
+            Line1 = user.DefaultAddressLine1!,
+            Line2 = user.DefaultAddressLine2,
+            PostalCode = user.DefaultAddressPostalCode!,
+            City = user.DefaultAddressCity!,
+            Country = user.DefaultAddressCountry!,  
+            Region = user.DefaultAddressRegion,
+            Phone = user.DefaultAddressPhone
+
+        };
+    }
+
+    private static void ApplyDefaultAddress(AppUser user, OrderAddressDto address)
+    {
+        user.DefaultAddressFullName = address.FullName?.Trim();
+        user.DefaultAddressCompany = address.Company?.Trim();
+        user.DefaultAddressLine1 = address.Line1?.Trim();
+        user.DefaultAddressLine2 = address.Line2?.Trim();
+        user.DefaultAddressPostalCode = address.PostalCode?.Trim();
+        user.DefaultAddressCity = address.City?.Trim();
+        user.DefaultAddressCountry = address.Country?.Trim();
+        user.DefaultAddressRegion = address.Region?.Trim();
+        user.DefaultAddressPhone = address.Phone?.Trim();
+    }
     private static OrderAddress MapAddress(OrderAddressDto dto)
     {
         return new OrderAddress
@@ -263,6 +335,20 @@ public sealed class OrderService : IOrderService
         };
     }
 
+    private static bool CanRetryPayment(Order order)
+    {
+        return order.Status == OrderStatus.Pending
+            && order.PaymentStatus != PaymentStatus.Paid
+            && order.PaymentStatus != PaymentStatus.Refunded
+            && order.PaymentStatus != PaymentStatus.PartiallyRefunded;
+    }
+
+    private static bool CanCancelOrder(Order order)
+    {
+        return order.Status == OrderStatus.Pending
+            && order.PaymentStatus != PaymentStatus.Paid
+            && order.FulfillmentStatus == FulfillmentStatus.Unfulfilled;
+    }
     private static OrderAddressDto MapAddressDto(OrderAddress address)
     {
         return new OrderAddressDto
@@ -306,6 +392,8 @@ public sealed class OrderService : IOrderService
             ShippingMethodCode = order.ShippingMethodCode,
             ShippingMethodName = order.ShippingMethodName,
             ShippingCarrier = order.ShippingCarrier,
+            CanRetryPayment = CanRetryPayment(order),
+            CanCancel = CanCancelOrder(order),
             BillingAddress = MapAddressDto(order.BillingAddress),
             ShippingAddress = MapAddressDto(order.ShippingAddress),
             Shipments = order.Shipments.Select(s => new OrderShipmentResponse

@@ -1,11 +1,15 @@
 ﻿using JewelryShop.API.Application.Auth;
 using JewelryShop.API.Application.DTOs.Common;
 using JewelryShop.API.Application.DTOs.Orders;
+using JewelryShop.API.Application.DTOs.Payments;
+using JewelryShop.API.Application.Services.Payments;
 using JewelryShop.API.Data;
+using JewelryShop.API.Entities;
+using JewelryShop.API.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using JewelryShop.API.Utils;
+
 
 namespace JewelryShop.API.Controllers;
 
@@ -15,10 +19,12 @@ namespace JewelryShop.API.Controllers;
 public class MyOrdersController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly IPaymentService _payments;
 
-    public MyOrdersController(AppDbContext db)
+    public MyOrdersController(AppDbContext db, IPaymentService payments  )
     {
         _db = db;
+        _payments = payments;
     }
 
     [HttpGet]
@@ -52,7 +58,9 @@ public class MyOrdersController : ControllerBase
                 TotalQuantity = o.TotalQuantity,
                 CreatedAt = o.CreatedAt,
                 TrackingNumber = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingNumber).FirstOrDefault(),
-                TrackingUrl = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingUrl).FirstOrDefault()
+                TrackingUrl = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingUrl).FirstOrDefault(),
+                CanRetryPayment = o.Status == OrderStatus.Pending && o.PaymentStatus != PaymentStatus.Paid,
+                CanCancel = o.Status == OrderStatus.Pending && o.PaymentStatus != PaymentStatus.Paid && o.FulfillmentStatus == FulfillmentStatus.Unfulfilled
             })
             .ToListAsync();
 
@@ -63,5 +71,88 @@ public class MyOrdersController : ControllerBase
             TotalItems = total,
             Items = items
         });
+    }
+
+    [HttpPost("{orderId:guid}/retry-payment")]
+    public async Task<ActionResult<StartPaymentResponse>> RetryPayment(Guid orderId, [FromBody] RetryOrderPaymentRequest request)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+
+        var order = await _db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId.Value);
+        if (order is null) return NotFound();
+
+        if (order.Status != OrderStatus.Pending)
+            return BadRequest(new { message = "Order cannot be paid in current status." });
+
+        if (order.PaymentStatus == PaymentStatus.Paid)
+            return BadRequest(new { message = "Order is already paid." });
+
+        var result = await _payments.StartAsync(new StartPaymentRequest
+        {
+            OrderId = orderId,
+            Provider = request.Provider
+        });
+
+        return Ok(result);
+    }
+
+    [HttpPost("{orderId:guid}/cancel")]
+    public async Task<ActionResult> Cancel(Guid orderId)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+
+        var order = await _db.Orders
+            .Include(o => o.StockReservations)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId.Value);
+
+        if (order is null) return NotFound();
+
+        if (order.Status != OrderStatus.Pending)
+            return BadRequest(new { message = "Order cannot be cancelled in current status." });
+
+        if (order.PaymentStatus == PaymentStatus.Paid)
+            return BadRequest(new { message = "Paid order cannot be cancelled here." });
+
+        var now = DateTime.UtcNow;
+
+        if (order.Status != OrderStatus.Cancelled)
+        {
+            _db.OrderStatusHistory.Add(NewHistory(order.Id, nameof(Order.Status), order.Status.ToString(), OrderStatus.Cancelled.ToString(), "Cancelled by customer", userId.Value.ToString(), now));
+            order.Status = OrderStatus.Cancelled;
+        }
+
+        if (order.PaymentStatus != PaymentStatus.Failed)
+        {
+            _db.OrderStatusHistory.Add(NewHistory(order.Id, nameof(Order.PaymentStatus), order.PaymentStatus.ToString(), PaymentStatus.Failed.ToString(), "Cancelled by customer", userId.Value.ToString(), now));
+            order.PaymentStatus = PaymentStatus.Failed;
+        }
+
+        foreach (var reservation in order.StockReservations.Where(r => r.Status == StockReservationStatus.Reserved))
+        {
+            reservation.Status = StockReservationStatus.Released;
+            reservation.UpdatedAt = now;
+        }
+
+        order.UpdatedAt = now;
+        await _db.SaveChangesAsync();
+
+        return NoContent();
+    }
+
+    private static OrderStatusHistory NewHistory(Guid orderId, string field, string? oldValue, string newValue, string? comment, string changedBy, DateTime now)
+    {
+        return new OrderStatusHistory
+        {
+            Id = Guid.NewGuid(),
+            OrderId = orderId,
+            Field = field,
+            OldValue = oldValue,
+            NewValue = newValue,
+            Comment = comment,
+            ChangedBy = changedBy,
+            CreatedAt = now
+        };
     }
 }

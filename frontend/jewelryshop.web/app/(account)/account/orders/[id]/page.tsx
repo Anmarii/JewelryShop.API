@@ -1,29 +1,64 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { getOrderById, type OrderDetailsDto } from "@/lib/api/orders";
+import { cancelOrder,retryOrderPayment, getOrderById, type OrderDetailsDto } from "@/lib/api/orders";
 
 export default function AccountOrderDetailsPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const orderId = params?.id;
   const [order, setOrder] = useState<OrderDetailsDto | null>(null);
   
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function load(id: string) {
+    const data = await getOrderById(id);
+    setOrder(data);
+  }
+
 
 
   useEffect(() => {
     
     if (!orderId) return;
 
-    getOrderById(orderId)
-      .then(setOrder)
-      .catch((e) => setError(e instanceof Error ? e.message : "Błąd"));
+    load(orderId).catch((e) => setError(e instanceof Error ? e.message : "Błąd"));
   }, [orderId]);
+
+  async function onRetryPayment() {
+    if (!orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payment = await retryOrderPayment(orderId, "Stripe");
+      window.location.href = payment.redirectUrl;
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Nie udało się ponowić płatności.");
+      setBusy(false);
+    }
+  }
+
+  async function onCancelOrder() {
+    if (!orderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await cancelOrder(orderId);
+      await load(orderId);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Nie udało się anulować zamówienia.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
 
   if (error) return <Card className="p-6 text-red-200">{error}</Card>;
   if (!order) return <Card className="p-6 text-slate-300">Ładowanie…</Card>;
@@ -33,7 +68,10 @@ export default function AccountOrderDetailsPage() {
   return (
     <section className="space-y-6">
       
-      <Link href="/account/orders" className="text-sm text-slate-400 hover:text-white">← Wróć do zamówień</Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/account/orders" className="text-sm text-slate-400 hover:text-white">← Wróć do zamówień</Link>
+        <Button variant="secondary" onClick={() => router.push('/account')}>Panel konta</Button>
+      </div>
       <Card>
         <h2 className="text-xl text-white">Zamówienie {order.orderNumber}</h2>
         <p className="text-sm text-slate-300">Data: {formatDate(order.createdAt)}</p>
@@ -43,6 +81,12 @@ export default function AccountOrderDetailsPage() {
         <p className="text-sm text-slate-300">Adres dostawy: {order.shippingAddress.line1}, {order.shippingAddress.postalCode} {order.shippingAddress.city}</p>
         {latestShipment?.trackingNumber && <p className="text-sm text-slate-300">Tracking: {latestShipment.trackingNumber}</p>}
         {latestShipment?.trackingUrl && <a className="text-sm text-primary" href={latestShipment.trackingUrl}>Śledź przesyłkę</a>}
+         {(order.canRetryPayment || order.canCancel) && (
+          <div className="mt-4 flex flex-wrap gap-3">
+            {order.canRetryPayment && <Button onClick={onRetryPayment} disabled={busy}>Ponów płatność</Button>}
+            {order.canCancel && <Button variant="secondary" onClick={onCancelOrder} disabled={busy}>Anuluj zamówienie</Button>}
+          </div>
+        )}
       </Card>
 
       <Card>

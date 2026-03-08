@@ -20,6 +20,8 @@ public class OrderDetailsResponse
     public string? ShippingMethodCode { get; set; }
     public string? ShippingMethodName { get; set; }
     public string? ShippingCarrier { get; set; }
+    public bool CanRetryPayment { get; set; }
+    public bool CanCancel { get; set; }
     public OrderAddressDto BillingAddress { get; set; } = new();
     public OrderAddressDto ShippingAddress { get; set; } = new();
     public List<OrderShipmentResponse> Shipments { get; set; } = new();

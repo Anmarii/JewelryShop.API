@@ -23,12 +23,25 @@ export type RegisterFromOrderRequest = {
   token: string;
 };
 
+export type OrderAddressDto = {
+  fullName: string;
+  company?: string | null;
+  line1: string;
+  line2?: string | null;
+  postalCode: string;
+  city: string;
+  country: string;
+  region?: string | null;
+  phone?: string | null;
+};
+
 export type AuthUserDto = {
   id: string;
   email: string;
   displayName?: string | null;
   role: UserRole;
   accessToken?: string;
+  defaultAddress?: OrderAddressDto | null;
 };
 
 export async function login(request: LoginRequest) {

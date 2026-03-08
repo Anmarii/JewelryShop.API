@@ -13,4 +13,6 @@ public class MyOrderListItemResponse
     public DateTime CreatedAt { get; set; }
     public string? TrackingNumber { get; set; }
     public string? TrackingUrl { get; set; }
+    public bool CanRetryPayment { get; set; }
+    public bool CanCancel { get; set; }
 }

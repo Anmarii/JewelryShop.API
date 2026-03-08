@@ -17,6 +17,7 @@ function getPriceLabel(p: ProductListItem) {
 
 export function ProductCard({ product }: { product: ProductListItem }) {
   const href = `/products/${encodeURIComponent(product.slug)}`;
+  const anchorId = `product-${encodeURIComponent(product.slug)}`;
 
   const quantity =
     typeof product.totalQuantity === "number"
@@ -28,7 +29,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
   const inStock = typeof quantity === "number" ? quantity > 0 : true;
 
   return (
-    <Card className="group flex h-full flex-col overflow-hidden rounded-3xl border border-border/80 bg-white shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-card">
+    <Card id={anchorId} className="group flex h-full scroll-mt-32 flex-col overflow-hidden rounded-3xl border border-border/80 bg-white shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-card">
       <Link href={href} className="relative block">
         <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
           {product.mainImageUrl ? (
