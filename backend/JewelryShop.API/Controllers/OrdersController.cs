@@ -21,12 +21,27 @@ public class OrdersController : ControllerBase
 
     private const string CartCookieName = "cart_id";
 
-    private Guid? GetCartIdFromCookieOrNull()
+    private Guid? GetCartIdFromCookieOrNull(Guid? userId)
     {
-        if (!Request.Cookies.TryGetValue(CartCookieName, out var raw))
-            return null;
+        if (Request.Cookies.TryGetValue(CartCookieName, out var raw) && Guid.TryParse(raw, out var directCartId))
+            return directCartId;
+        if (userId.HasValue)
+        {
+            var userScopedCookieName = $"{CartCookieName}_{userId.Value:N}";
+            if (Request.Cookies.TryGetValue(userScopedCookieName, out var scopedRaw) && Guid.TryParse(scopedRaw, out var scopedCartId))
+                return scopedCartId;
+        }
 
-        return Guid.TryParse(raw, out var cartId) ? cartId : null;
+        foreach (var cookie in Request.Cookies)
+        {
+            if (!cookie.Key.StartsWith($"{CartCookieName}_", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (Guid.TryParse(cookie.Value, out var fallbackCartId))
+                return fallbackCartId;
+        }
+
+        return null;
     }
 
     private void DeleteCartCookie()
@@ -57,7 +72,7 @@ public class OrdersController : ControllerBase
     public async Task<ActionResult<OrderDetailsResponse>> Checkout([FromBody] CheckoutOrderRequest request)
     {
         var userId = User.GetUserId();
-        var cartIdFromCookie = GetCartIdFromCookieOrNull();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull(userId);
 
         try
         {

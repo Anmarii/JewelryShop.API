@@ -315,8 +315,8 @@ public sealed class StripePaymentProvider : IPaymentProvider
             }
             else
             {
-                // PaymentHold: też czyścimy koszyk (u Ciebie była taka logika)
-                await CloseAndClearCartAsync(order.CartId);
+                // Przy nieudanej płatności zostawiamy koszyk,
+                // żeby klient mógł wrócić do koszyka i poprawić pozycje.
             }
 
             _db.ProcessedWebhookEvents.Add(new ProcessedWebhookEvent

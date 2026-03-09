@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { BackToProductsLink } from "@/components/product/BackToProductsLink";
 import { ProductGallery } from "@/components/product/ProductGallery";
 import { ProductDetailsClient } from "@/components/product/ProductDetailsClient";
 import { getProductBySlug } from "@/lib/api/products";
@@ -29,9 +29,7 @@ export default async function ProductDetailsPage({ params }: Props) {
 
         <div className="relative p-6 sm:p-7">
           <div className="mb-3 text-sm text-muted-foreground">
-            <Link href="/products" className="hover:opacity-80">
-              ← Wróć do produktów
-            </Link>
+            <BackToProductsLink />
           </div>
 
           <div className="text-xl font-semibold text-foreground sm:text-2xl">{product.name}</div>
@@ -40,12 +38,12 @@ export default async function ProductDetailsPage({ params }: Props) {
             Kolekcja inspirowana tropikalnym lasem — mokry połysk i zielona głębia.
           </div>
         </div>
-        </div>
+      </div>
 
-        <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-card">
+      <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-card">
         <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-60" />
 
-           <div className="relative p-6 sm:p-8">
+        <div className="relative p-6 sm:p-8">
           <div className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr]">
             <ProductGallery images={product.imageUrls} name={product.name} />
             <ProductDetailsClient product={product} />

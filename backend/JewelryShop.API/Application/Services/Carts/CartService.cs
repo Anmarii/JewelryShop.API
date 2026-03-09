@@ -375,6 +375,9 @@ public sealed class CartService : ICartService
                 .FirstOrDefaultAsync(c =>
                     c.Id == cartIdFromCookie.Value &&
                     !c.IsCheckedOut);
+
+            if (cookieCart is null && !createIfMissing)
+                cookieCart = await TryReopenCheckedOutCartAsync(cartIdFromCookie.Value, userId);
         }
 
         if (userId.HasValue)
@@ -409,6 +412,8 @@ public sealed class CartService : ICartService
             return guestCart;
         }
 
+        var userIdValue = userId.Value;
+
         // USER ZALOGOWANY I MA JUŻ SWÓJ CART
         if (userCart is not null)
         {
@@ -427,7 +432,7 @@ public sealed class CartService : ICartService
         // USER ZALOGOWANY, NIE MA USER CART, ALE MA GUEST CART
         if (cookieCart is not null && cookieCart.UserId == null)
         {
-            cookieCart.UserId = userId.Value;
+            cookieCart.UserId = userIdValue;
             cookieCart.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
@@ -441,7 +446,7 @@ public sealed class CartService : ICartService
         var newUserCart = new Cart
         {
             Id = Guid.NewGuid(),
-            UserId = userId.Value,
+            UserId = userIdValue,
             IsCheckedOut = false,
             CreatedAt = DateTime.UtcNow
         };
@@ -450,6 +455,35 @@ public sealed class CartService : ICartService
         await _db.SaveChangesAsync();
 
         return newUserCart;
+    }
+
+    private async Task<Cart?> TryReopenCheckedOutCartAsync(Guid cartId, Guid? userId)
+    {
+        var cart = await _db.Carts
+            .Include(c => c.Items)
+            .FirstOrDefaultAsync(c => c.Id == cartId && c.IsCheckedOut);
+
+        if (cart is null)
+            return null;
+
+        if (userId.HasValue && cart.UserId != userId.Value)
+            return null;
+
+        if (!userId.HasValue && cart.UserId is not null)
+            return null;
+
+        var canReopen = await _db.Orders.AnyAsync(o =>
+            o.CartId == cart.Id &&
+            o.Status == OrderStatus.Pending &&
+            o.PaymentStatus != PaymentStatus.Paid);
+
+        if (!canReopen)
+            return null;
+
+        cart.IsCheckedOut = false;
+        cart.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return cart;
     }
 
     // =========================

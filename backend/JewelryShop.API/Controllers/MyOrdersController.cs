@@ -135,6 +135,25 @@ public class MyOrdersController : ControllerBase
             reservation.UpdatedAt = now;
         }
 
+        if (order.CartId.HasValue)
+        {
+            var cart = await _db.Carts
+                .Include(c => c.Items)
+                .FirstOrDefaultAsync(c => c.Id == order.CartId.Value);
+
+            if (cart is not null)
+            {
+                if (cart.Items.Count > 0)
+                {
+                    _db.CartItems.RemoveRange(cart.Items);
+                    cart.Items.Clear();
+                }
+
+                cart.IsCheckedOut = true;
+                cart.UpdatedAt = now;
+            }
+        }
+
         order.UpdatedAt = now;
         await _db.SaveChangesAsync();
 

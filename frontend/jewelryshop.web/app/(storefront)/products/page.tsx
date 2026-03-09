@@ -2,6 +2,7 @@ import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 
 import { ProductCard } from "@/components/product/ProductCard";
+import { ProductsScrollRestore } from "@/components/product/ProductsScrollRestore";
 import { getCollections, getProducts, type CollectionListItem } from "@/lib/api/products";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -89,7 +90,10 @@ export default async function ProductsPage({ searchParams }: Props) {
 
       <div className="flex items-center gap-2">
         {data.hasPrevious ? (
-          <Link href={prevHref} className="inline-flex items-center justify-center rounded-full border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition hover:border-accent hover:text-accent">
+          <Link
+            href={prevHref}
+            className="inline-flex items-center justify-center rounded-full border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition hover:border-accent hover:text-accent"
+          >
             ← Poprzednia
           </Link>
         ) : (
@@ -99,7 +103,10 @@ export default async function ProductsPage({ searchParams }: Props) {
         )}
 
         {data.hasNext ? (
-          <Link href={nextHref} className="inline-flex items-center justify-center rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition hover:bg-accent/90">
+          <Link
+            href={nextHref}
+            className="inline-flex items-center justify-center rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition hover:bg-accent/90"
+          >
             Następna →
           </Link>
         ) : (
@@ -113,12 +120,17 @@ export default async function ProductsPage({ searchParams }: Props) {
 
   return (
     <section className="mx-auto w-full max-w-6xl px-6 py-10 md:py-14">
+      <ProductsScrollRestore />
+
       <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
         <div className="rounded-[2rem] border border-border/80 bg-white p-6 shadow-soft md:p-8">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Produkty</p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-5xl">Nowoczesna biżuteria, lekki styl sklepu</h1>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight text-foreground md:text-5xl">
+            Nowoczesna biżuteria, lekki styl sklepu
+          </h1>
           <p className="mt-3 max-w-2xl text-sm text-muted-foreground md:text-base">
-            Koniec rainforest mood: jedna spójna estetyka na całej stronie. Delikatna zieleń, onyks i nowoczesne akcenty dla lepszej czytelności oraz wygody zakupów.
+            Koniec rainforest mood: jedna spójna estetyka na całej stronie. Delikatna zieleń,
+            onyks i nowoczesne akcenty dla lepszej czytelności oraz wygody zakupów.
           </p>
           <div className="mt-5 flex flex-wrap gap-2 text-xs font-medium">
             <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">#newdrop</span>
@@ -128,10 +140,17 @@ export default async function ProductsPage({ searchParams }: Props) {
         </div>
 
         <div className="rounded-[2rem] border border-border/80 bg-violet-red p-6 text-white shadow-card md:p-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/80">Kampania dnia</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/80">
+            Kampania dnia
+          </p>
           <h2 className="mt-3 text-2xl font-bold leading-tight">Warianty i nowości do -30%</h2>
-          <p className="mt-2 text-sm text-white/85">Kolory sezonu: fiolet, onyx, pomarańcz i czerwień. Oferta wygasa o 23:59.</p>
-          <Link href="/products" className="mt-6 inline-flex rounded-full bg-white px-5 py-2 text-sm font-semibold text-foreground transition hover:bg-white/90">
+          <p className="mt-2 text-sm text-white/85">
+            Kolory sezonu: fiolet, onyx, pomarańcz i czerwień. Oferta wygasa o 23:59.
+          </p>
+          <Link
+            href="/products"
+            className="mt-6 inline-flex rounded-full bg-white px-5 py-2 text-sm font-semibold text-foreground transition hover:bg-white/90"
+          >
             Sprawdź okazje
           </Link>
         </div>
@@ -173,7 +192,9 @@ export default async function ProductsPage({ searchParams }: Props) {
             );
           })}
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">Aktualnie wybrano: {selectedCollectionName}</p>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Aktualnie wybrano: {selectedCollectionName}
+        </p>
       </details>
 
       <div className="mb-6 mt-8">{Pager}</div>
