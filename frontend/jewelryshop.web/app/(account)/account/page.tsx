@@ -243,6 +243,7 @@ export default function AccountPage() {
           <div className="flex flex-wrap gap-3">
             <Button onClick={onSaveProfile} disabled={saving}>{saving ? "Zapisywanie..." : "Zapisz dane"}</Button>
             <Button asChild variant="secondary"><Link href="/account/orders">Przejdź do zamówień</Link></Button>
+            <Button asChild variant="outline"><Link href="/account/returns">Przejdź do zwrotów</Link></Button>
           </div>
         </Card>
 
@@ -251,6 +252,7 @@ export default function AccountPage() {
             <h2 className="text-base font-semibold text-white">Skróty</h2>
             <div className="mt-3 space-y-2 text-sm">
               <Link href="/account/orders" className="block text-primary hover:text-primary/80">Twoje zamówienia →</Link>
+              <Link href="/account/returns" className="block text-primary hover:text-primary/80">Zwroty i reklamacje →</Link>
               <Link href="/cart" className="block text-slate-300 hover:text-white">Twój koszyk →</Link>
               <Link href="/products" className="block text-slate-300 hover:text-white">Produkty →</Link>
             </div>

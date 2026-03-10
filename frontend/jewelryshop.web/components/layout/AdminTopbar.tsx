@@ -35,6 +35,9 @@ export function AdminTopbar() {
       
 
       <div className="flex items-center gap-3">
+        <Link href="/admin/returns" className="text-sm text-primary hover:text-primary/80">
+          Zwroty
+        </Link>
         <Link href="/" className="text-sm text-primary hover:text-primary/80">
           Wróć do sklepu
         </Link>

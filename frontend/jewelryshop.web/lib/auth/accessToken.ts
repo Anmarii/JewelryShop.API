@@ -2,7 +2,7 @@ const ACCESS_TOKEN_KEY = "auth_access_token";
 
 export function saveAccessToken(accessToken?: string) {
   if (typeof window === "undefined") return;
-  if (!accessToken) return;
+ if (!accessToken) return;
   window.localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
 }
 

@@ -56,4 +56,5 @@ public class Order : BaseEntity
     public List<OrderStockReservation> StockReservations { get; set; } = new();
     public List<OrderStatusHistory> StatusHistory { get; set; } = new();
     public List<Shipment> Shipments { get; set; } = new();
+    public List<ReturnRequest> ReturnRequests { get; set; } = new();
 }

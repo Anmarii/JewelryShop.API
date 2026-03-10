@@ -1,0 +1,347 @@
+﻿using System.Linq.Expressions;
+using JewelryShop.API.Application.DTOs.Common;
+using JewelryShop.API.Application.DTOs.Returns;
+using JewelryShop.API.Data;
+using JewelryShop.API.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace JewelryShop.API.Application.Services.Returns;
+
+public class ReturnService : IReturnService
+{
+    private readonly AppDbContext _db;
+
+    public ReturnService(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<ReturnRequestDetailsDto> CreateReturnRequestAsync(Guid userId, Guid orderId, CreateReturnRequestDto request)
+    {
+        var order = await _db.Orders
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
+
+        if (order is null)
+            throw new ReturnValidationException("Order was not found for current user.");
+
+        if (order.PaymentStatus is not (PaymentStatus.Paid or PaymentStatus.PartiallyRefunded))
+            throw new ReturnValidationException("Only paid orders can be returned.");
+
+        var now = DateTime.UtcNow;
+        var returnRequest = new ReturnRequest
+        {
+            Id = Guid.NewGuid(),
+            OrderId = order.Id,
+            UserId = userId,
+            RmaNumber = $"RMA-{DateTime.UtcNow:yyyy}-{Random.Shared.Next(100000, 999999)}",
+            Status = ReturnStatus.Requested,
+            Reason = request.Reason.Trim(),
+            CustomerComment = request.CustomerComment?.Trim(),
+            RequestedAt = now,
+            Currency = order.Currency,
+            RefundStatus = ReturnRefundStatus.None,
+            CreatedAt = now,
+        };
+
+        foreach (var line in request.Lines)
+        {
+            var orderItem = order.Items.FirstOrDefault(i => i.Id == line.OrderItemId)
+                ?? throw new ReturnValidationException($"Order item '{line.OrderItemId}' was not found in order.");
+
+            if (line.QuantityRequested < 1 || line.QuantityRequested > orderItem.Quantity)
+                throw new ReturnValidationException($"Invalid quantity for order item '{line.OrderItemId}'.");
+
+            Enum.TryParse<ReturnReasonCode>(line.ReasonCode, true, out var reasonCode);
+            var refundValue = Math.Round(orderItem.UnitPriceSnapshot * line.QuantityRequested, 2);
+
+            returnRequest.Lines.Add(new ReturnRequestLine
+            {
+                Id = Guid.NewGuid(),
+                OrderItemId = orderItem.Id,
+                ProductVariantId = orderItem.ProductVariantId,
+                QuantityRequested = line.QuantityRequested,
+                UnitPriceSnapshot = orderItem.UnitPriceSnapshot,
+                LineRefundAmount = refundValue,
+                ReasonCode = reasonCode,
+                CustomerNote = line.CustomerNote?.Trim(),
+                CreatedAt = now,
+            });
+        }
+
+        returnRequest.EstimatedRefundAmount = returnRequest.Lines.Sum(l => l.LineRefundAmount ?? 0m);
+
+        returnRequest.Events.Add(new ReturnRequestEvent
+        {
+            Id = Guid.NewGuid(),
+            Type = ReturnEventType.Created,
+            Message = "Return request created by customer.",
+            Actor = "customer",
+            CreatedAt = now,
+        });
+
+        _db.Add(returnRequest);
+        await _db.SaveChangesAsync();
+
+        return await GetRequiredDetails(returnRequest.Id);
+    }
+
+    public async Task<PagedResponse<ReturnRequestListItemDto>> GetMyReturnsAsync(Guid userId, int page, int pageSize)
+    {
+        page = page < 1 ? 1 : page;
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
+        var query = _db.ReturnRequests.AsNoTracking()
+            .Where(r => r.UserId == userId)
+            .OrderByDescending(r => r.RequestedAt);
+
+        var total = await query.CountAsync();
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(ReturnListProjection)
+            .ToListAsync();
+
+        return new PagedResponse<ReturnRequestListItemDto>
+        {
+            Page = page,
+            PageSize = pageSize,
+            TotalItems = total,
+            Items = items,
+        };
+    }
+
+    public async Task<ReturnRequestDetailsDto?> GetMyReturnByIdAsync(Guid userId, Guid returnId)
+    {
+        var details = await ProjectDetails(_db.ReturnRequests.AsNoTracking().Where(r => r.Id == returnId && r.UserId == userId))
+            .FirstOrDefaultAsync();
+
+        return details;
+    }
+
+    public async Task<PagedResponse<ReturnRequestListItemDto>> GetAdminReturnsAsync(int page, int pageSize, string? status)
+    {
+        page = page < 1 ? 1 : page;
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = _db.ReturnRequests.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ReturnStatus>(status, true, out var parsed))
+            query = query.Where(r => r.Status == parsed);
+
+        query = query.OrderByDescending(r => r.RequestedAt);
+        var total = await query.CountAsync();
+        var items = await query.Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(ReturnListProjection)
+            .ToListAsync();
+
+        return new PagedResponse<ReturnRequestListItemDto>
+        {
+            Page = page,
+            PageSize = pageSize,
+            TotalItems = total,
+            Items = items,
+        };
+    }
+
+    public async Task<ReturnRequestDetailsDto?> GetAdminReturnByIdAsync(Guid returnId)
+    {
+        return await ProjectDetails(_db.ReturnRequests.AsNoTracking().Where(r => r.Id == returnId)).FirstOrDefaultAsync();
+    }
+
+    public async Task<ReturnRequestDetailsDto> UpdateStatusAsync(Guid returnId, UpdateReturnStatusDto request, string actor)
+    {
+        var entity = await _db.ReturnRequests.Include(r => r.Events).FirstOrDefaultAsync(r => r.Id == returnId)
+            ?? throw new ReturnNotFoundException(returnId);
+
+        if (!Enum.TryParse<ReturnStatus>(request.Status, true, out var status))
+            throw new ReturnValidationException("Invalid return status.");
+
+        entity.Status = status;
+        entity.UpdatedAt = DateTime.UtcNow;
+        if (status == ReturnStatus.Approved) entity.ApprovedAt ??= DateTime.UtcNow;
+        if (status == ReturnStatus.Received) entity.ReceivedAt ??= DateTime.UtcNow;
+        if (status is ReturnStatus.Completed or ReturnStatus.Rejected or ReturnStatus.Cancelled)
+            entity.ClosedAt ??= DateTime.UtcNow;
+
+        entity.Events.Add(new ReturnRequestEvent
+        {
+            Id = Guid.NewGuid(),
+            ReturnRequestId = entity.Id,
+            Type = status switch
+            {
+                ReturnStatus.Approved => ReturnEventType.Approved,
+                ReturnStatus.Rejected => ReturnEventType.Rejected,
+                ReturnStatus.Received => ReturnEventType.PackageReceived,
+                ReturnStatus.Completed => ReturnEventType.Closed,
+                _ => ReturnEventType.Created,
+            },
+            Message = request.Comment?.Trim() ?? $"Status changed to {status}.",
+            Actor = actor,
+            CreatedAt = DateTime.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+        return await GetRequiredDetails(returnId);
+    }
+
+    public async Task<ReturnRequestDetailsDto> InspectLineAsync(Guid returnId, InspectReturnLineDto request, string actor)
+    {
+        var entity = await _db.ReturnRequests
+            .Include(r => r.Lines)
+            .Include(r => r.Events)
+            .FirstOrDefaultAsync(r => r.Id == returnId)
+            ?? throw new ReturnNotFoundException(returnId);
+
+        var line = entity.Lines.FirstOrDefault(l => l.Id == request.LineId)
+            ?? throw new ReturnValidationException("Return line not found.");
+
+        line.QuantityApproved = request.QuantityApproved;
+        line.QuantityReceived = request.QuantityReceived;
+        line.LineRefundAmount = request.LineRefundAmount;
+        if (Enum.TryParse<ReturnItemCondition>(request.Condition, true, out var condition))
+            line.Condition = condition;
+        line.InspectionNote = request.InspectionNote?.Trim();
+        line.UpdatedAt = DateTime.UtcNow;
+
+        entity.FinalRefundAmount = entity.Lines.Sum(x => x.LineRefundAmount ?? 0m);
+        entity.Status = ReturnStatus.Inspected;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        entity.Events.Add(new ReturnRequestEvent
+        {
+            Id = Guid.NewGuid(),
+            ReturnRequestId = entity.Id,
+            Type = ReturnEventType.InspectionPassed,
+            Message = $"Line {line.Id} inspected.",
+            Actor = actor,
+            CreatedAt = DateTime.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+        return await GetRequiredDetails(returnId);
+    }
+
+    public async Task<ReturnRequestDetailsDto> TriggerRefundAsync(Guid returnId, TriggerRefundDto request, string actor)
+    {
+        var entity = await _db.ReturnRequests.Include(r => r.Events).FirstOrDefaultAsync(r => r.Id == returnId)
+            ?? throw new ReturnNotFoundException(returnId);
+
+        var amount = request.FinalRefundAmount ?? entity.FinalRefundAmount ?? entity.EstimatedRefundAmount;
+        entity.FinalRefundAmount = amount;
+        entity.RefundStatus = amount < entity.EstimatedRefundAmount ? ReturnRefundStatus.Partial : ReturnRefundStatus.Full;
+        entity.Status = ReturnStatus.Completed;
+        entity.ClosedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        entity.Events.Add(new ReturnRequestEvent
+        {
+            Id = Guid.NewGuid(),
+            ReturnRequestId = entity.Id,
+            Type = ReturnEventType.RefundCompleted,
+            Message = request.Comment?.Trim() ?? $"Refund completed with amount {amount:0.00} {entity.Currency}.",
+            Actor = actor,
+            CreatedAt = DateTime.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+        return await GetRequiredDetails(returnId);
+    }
+
+    public async Task CancelByCustomerAsync(Guid userId, Guid returnId)
+    {
+        var entity = await _db.ReturnRequests.Include(r => r.Events)
+            .FirstOrDefaultAsync(r => r.Id == returnId && r.UserId == userId)
+            ?? throw new ReturnNotFoundException(returnId);
+
+        if (entity.Status is ReturnStatus.Completed or ReturnStatus.Rejected)
+            throw new ReturnValidationException("This return cannot be cancelled anymore.");
+
+        entity.Status = ReturnStatus.Cancelled;
+        entity.ClosedAt = DateTime.UtcNow;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        entity.Events.Add(new ReturnRequestEvent
+        {
+            Id = Guid.NewGuid(),
+            ReturnRequestId = entity.Id,
+            Type = ReturnEventType.Closed,
+            Message = "Return request cancelled by customer.",
+            Actor = "customer",
+            CreatedAt = DateTime.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+    }
+
+    private static readonly Expression<Func<ReturnRequest, ReturnRequestListItemDto>> ReturnListProjection = r => new ReturnRequestListItemDto
+    {
+        Id = r.Id,
+        OrderId = r.OrderId,
+        RmaNumber = r.RmaNumber,
+        Status = r.Status.ToString(),
+        RefundStatus = r.RefundStatus.ToString(),
+        EstimatedRefundAmount = r.EstimatedRefundAmount,
+        FinalRefundAmount = r.FinalRefundAmount,
+        RequestedAt = r.RequestedAt,
+    };
+
+    private IQueryable<ReturnRequestDetailsDto> ProjectDetails(IQueryable<ReturnRequest> query)
+    {
+        return query.Select(r => new ReturnRequestDetailsDto
+        {
+            Id = r.Id,
+            OrderId = r.OrderId,
+            RmaNumber = r.RmaNumber,
+            Status = r.Status.ToString(),
+            RefundStatus = r.RefundStatus.ToString(),
+            Reason = r.Reason,
+            CustomerComment = r.CustomerComment,
+            Currency = r.Currency,
+            EstimatedRefundAmount = r.EstimatedRefundAmount,
+            FinalRefundAmount = r.FinalRefundAmount,
+            RequestedAt = r.RequestedAt,
+            ApprovedAt = r.ApprovedAt,
+            ReceivedAt = r.ReceivedAt,
+            ClosedAt = r.ClosedAt,
+            Lines = r.Lines.Select(l => new ReturnRequestLineDto
+            {
+                Id = l.Id,
+                OrderItemId = l.OrderItemId,
+                ProductVariantId = l.ProductVariantId,
+                QuantityRequested = l.QuantityRequested,
+                QuantityApproved = l.QuantityApproved,
+                QuantityReceived = l.QuantityReceived,
+                UnitPriceSnapshot = l.UnitPriceSnapshot,
+                LineRefundAmount = l.LineRefundAmount,
+                ReasonCode = l.ReasonCode.ToString(),
+                Condition = l.Condition.HasValue ? l.Condition.Value.ToString() : null,
+                CustomerNote = l.CustomerNote,
+                InspectionNote = l.InspectionNote,
+            }).ToList(),
+            Events = r.Events.OrderByDescending(e => e.CreatedAt).Select(e => new ReturnRequestEventDto
+            {
+                Id = e.Id,
+                Type = e.Type.ToString(),
+                Message = e.Message,
+                Actor = e.Actor,
+                CreatedAt = e.CreatedAt,
+            }).ToList(),
+            Shipments = r.Shipments.Select(s => new ReturnShipmentDto
+            {
+                Id = s.Id,
+                Carrier = s.Carrier,
+                TrackingNumber = s.TrackingNumber,
+                TrackingUrl = s.TrackingUrl,
+                LabelUrl = s.LabelUrl,
+                Status = s.Status.ToString(),
+            }).ToList(),
+        });
+    }
+
+    private async Task<ReturnRequestDetailsDto> GetRequiredDetails(Guid returnId)
+    {
+        return await ProjectDetails(_db.ReturnRequests.AsNoTracking().Where(r => r.Id == returnId)).FirstAsync();
+    }
+}

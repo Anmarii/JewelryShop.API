@@ -18,6 +18,10 @@ namespace JewelryShop.API.Data
         public DbSet<OrderStockReservation> OrderStockReservations => Set<OrderStockReservation>();
         public DbSet<ProcessedWebhookEvent> ProcessedWebhookEvents => Set<ProcessedWebhookEvent>();
         public DbSet<Payment> Payments => Set<Payment>();
+        public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
+        public DbSet<ReturnRequestLine> ReturnRequestLines => Set<ReturnRequestLine>();
+        public DbSet<ReturnRequestEvent> ReturnRequestEvents => Set<ReturnRequestEvent>();
+        public DbSet<ReturnShipment> ReturnShipments => Set<ReturnShipment>();
         public DbSet<AppUser> Users => Set<AppUser>();
         public DbSet<Shipment> Shipments => Set<Shipment>();
         public DbSet<ShippingMethod> ShippingMethods => Set<ShippingMethod>();
@@ -152,6 +156,54 @@ namespace JewelryShop.API.Data
                 b.HasIndex(r => new { r.OrderId, r.ProductVariantId }).IsUnique();
             });
 
+            modelBuilder.Entity<ReturnRequest>(b =>
+            {
+                b.HasIndex(x => x.RmaNumber).IsUnique();
+                b.Property(x => x.EstimatedRefundAmount).HasColumnType("numeric(18,2)");
+                b.Property(x => x.FinalRefundAmount).HasColumnType("numeric(18,2)");
+
+                b.HasOne(x => x.Order)
+                    .WithMany(o => o.ReturnRequests)
+                    .HasForeignKey(x => x.OrderId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne(x => x.User)
+                    .WithMany()
+                    .HasForeignKey(x => x.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasMany(x => x.Lines)
+                    .WithOne(x => x.ReturnRequest)
+                    .HasForeignKey(x => x.ReturnRequestId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasMany(x => x.Events)
+                    .WithOne(x => x.ReturnRequest)
+                    .HasForeignKey(x => x.ReturnRequestId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasMany(x => x.Shipments)
+                    .WithOne(x => x.ReturnRequest)
+                    .HasForeignKey(x => x.ReturnRequestId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ReturnRequestLine>(b =>
+            {
+                b.Property(x => x.UnitPriceSnapshot).HasColumnType("numeric(18,2)");
+                b.Property(x => x.LineRefundAmount).HasColumnType("numeric(18,2)");
+
+                b.HasOne(x => x.OrderItem)
+                    .WithMany()
+                    .HasForeignKey(x => x.OrderItemId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne(x => x.ProductVariant)
+                    .WithMany()
+                    .HasForeignKey(x => x.ProductVariantId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+ 
             modelBuilder.Entity<ShippingMethod>(b =>
             {
                 b.HasIndex(x => x.Code).IsUnique();

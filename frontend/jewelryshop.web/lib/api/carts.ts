@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api/client";
+import { ApiError, apiFetch } from "@/lib/api/client";
 
 /** ===================== TYPES (w tym samym pliku) ===================== */
 
@@ -9,8 +9,6 @@ export type CartItem = {
   productSlug: string | null;
   mainImageUrl: string | null;
 
-  // Backend zwraca obecnie: Sku / UnitPrice / LineTotal.
-  // Snapshotowe pola zostają jako opcjonalny fallback dla kompatybilności.
   sku?: string | null;
   skuSnapshot?: string | null;
 
@@ -59,18 +57,49 @@ export type CartValidationItemResult = {
 
 export type ValidateCartResponse = {
   isValid: boolean;
-  hasWarnings?: boolean; // <= dodaj
+  hasWarnings?: boolean;
   items: CartValidationItemResult[];
 };
 
-/** ===================== API (COOKIE-ONLY: /current/...) ===================== */
-
-export function getCurrentCart() {
-  return apiFetch<Cart>("/api/carts/current", { method: "GET" });
+function emptyCart(): Cart {
+  return {
+    id: "00000000-0000-0000-0000-000000000000",
+    items: [],
+    total: 0,
+    totalQuantity: 0,
+  };
 }
 
-export function validateCurrentCart() {
-  return apiFetch<ValidateCartResponse>("/api/carts/current/validate", { method: "POST" });
+function emptyValidation(): ValidateCartResponse {
+  return {
+    isValid: true,
+    hasWarnings: false,
+    items: [],
+  };
+}
+
+/** ===================== API (COOKIE-ONLY: /current/...) ===================== */
+
+export async function getCurrentCart() {
+  try {
+    return await apiFetch<Cart>("/api/carts/current", { method: "GET" });
+  } catch (e: unknown) {
+    if (e instanceof ApiError && e.status === 404) {
+      return emptyCart();
+    }
+    throw e;
+  }
+}
+
+export async function validateCurrentCart() {
+  try {
+    return await apiFetch<ValidateCartResponse>("/api/carts/current/validate", { method: "POST" });
+  } catch (e: unknown) {
+    if (e instanceof ApiError && e.status === 404) {
+      return emptyValidation();
+    }
+    throw e;
+  }
 }
 
 export function addItemToCurrent(request: { productVariantId: string; quantity: number }) {

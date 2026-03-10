@@ -81,12 +81,13 @@ export default function AccountOrderDetailsPage() {
         <p className="text-sm text-slate-300">Adres dostawy: {order.shippingAddress.line1}, {order.shippingAddress.postalCode} {order.shippingAddress.city}</p>
         {latestShipment?.trackingNumber && <p className="text-sm text-slate-300">Tracking: {latestShipment.trackingNumber}</p>}
         {latestShipment?.trackingUrl && <a className="text-sm text-primary" href={latestShipment.trackingUrl}>Śledź przesyłkę</a>}
-         {(order.canRetryPayment || order.canCancel) && (
-          <div className="mt-4 flex flex-wrap gap-3">
-            {order.canRetryPayment && <Button onClick={onRetryPayment} disabled={busy}>Ponów płatność</Button>}
-            {order.canCancel && <Button variant="secondary" onClick={onCancelOrder} disabled={busy}>Anuluj zamówienie</Button>}
-          </div>
-        )}
+
+        <div className="mt-4 flex flex-wrap gap-3">
+          {order.canRetryPayment && <Button onClick={onRetryPayment} disabled={busy}>Ponów płatność</Button>}
+          {order.canCancel && <Button variant="secondary" onClick={onCancelOrder} disabled={busy}>Anuluj zamówienie</Button>}
+          <Button asChild variant="outline"><Link href={`/account/orders/${order.id}/return`}>Rozpocznij zwrot</Link></Button>
+        </div>
+        <p className="mt-2 text-xs text-slate-400">Po kliknięciu wybierzesz konkretne produkty i ilości do zwrotu.</p>
       </Card>
 
       <Card>
