@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+
 import { ApiError } from "@/lib/api/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatMoney } from "@/lib/format/money";
 import { formatDate } from "@/lib/format/date";
+import { formatMoney } from "@/lib/format/money";
 import { getOrders, type MyOrderListItemDto } from "@/lib/api/orders";
 import { clearAccessToken, logout } from "@/lib/api/auth";
 import { getMeProfile, updateMeProfile, type MeProfileDto } from "@/lib/api/me";
@@ -38,7 +39,6 @@ const initialForm: AccountForm = {
 export default function AccountPage() {
   const router = useRouter();
 
-  
   const [me, setMe] = useState<MeProfileDto | null>(null);
   const [recentOrders, setRecentOrders] = useState<MyOrderListItemDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,9 +75,8 @@ export default function AccountPage() {
           addressCountry: profile.defaultAddress?.country ?? "PL",
         });
 
-        const orders = await getOrders(1, 3);
+        const orders = await getOrders(1, 4);
         if (cancelled) return;
-
         setRecentOrders(orders.items ?? []);
       } catch (e: unknown) {
         if (cancelled) return;
@@ -96,17 +95,15 @@ export default function AccountPage() {
     }
 
     void load();
-
     return () => {
       cancelled = true;
     };
-  
   }, []);
 
   async function onLogout() {
     if (loggingOut) return;
-
     setLoggingOut(true);
+
     try {
       await logout();
       clearAccessToken();
@@ -143,7 +140,7 @@ export default function AccountPage() {
       });
 
       setMe(updated);
-      setSaveMsg("Zapisano zmiany konta.");
+      setSaveMsg("Zapisano zmiany.");
     } catch (e: unknown) {
       setSaveMsg(e instanceof Error ? e.message : "Nie udało się zapisać zmian.");
     } finally {
@@ -151,134 +148,92 @@ export default function AccountPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <section className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-semibold text-white">Moje konto</h1>
-          <p className="text-sm text-slate-300">Ładowanie danych konta…</p>
-        </div>
-        <Card>
-          <p className="text-sm text-slate-300">Proszę czekać…</p>
-        </Card>
-      </section>
-    );
-  }
+  if (loading) return <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Ładowanie konta…</Card>;
 
   if (isAnonymous) {
     return (
-      <section className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-semibold text-white">Moje konto</h1>
-          <p className="text-sm text-slate-300">Zaloguj się, aby zobaczyć zamówienia i dane konta.</p>
+      <Card className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h1 className="text-3xl font-bold text-zinc-900">Moje konto</h1>
+        <p className="max-w-xl text-zinc-600">Zaloguj się, aby zarządzać adresem, zamówieniami i zwrotami.</p>
+        <div className="flex gap-3">
+          <Button asChild className="bg-lime-600 hover:bg-lime-700"><Link href={loginHref}>Zaloguj się</Link></Button>
+          <Button asChild variant="outline"><Link href="/account/register">Utwórz konto</Link></Button>
         </div>
-
-        <Card>
-          <h2 className="text-base font-semibold text-white">Masz już konto?</h2>
-          <p className="mt-2 text-sm text-slate-300">Zaloguj się i sprawdzaj status zamówień w jednym miejscu.</p>
-
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Button asChild>
-              <Link href={loginHref}>Zaloguj się</Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link href="/account/register">Utwórz konto</Link>
-            </Button>
-          </div>
-
-        </Card>
-      </section>
+      </Card>
     );
   }
 
-  if (error) {
-    return (
-      <section className="space-y-6">
-        <h1 className="text-3xl font-semibold text-white">Moje konto</h1>
-        <Card>
-          <p className="text-sm text-red-200">{error}</p>
-        </Card>
-      </section>
-    );
-  }
+  if (error) return <Card className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">{error}</Card>;
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          
-          <h1 className="text-3xl font-semibold text-white">Panel konta</h1>
-          <p className="text-sm text-slate-300">Witaj, {me?.displayName || me?.email}. Tutaj zarządzasz danymi i zamówieniami.</p>
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-bold text-zinc-900">Witaj, {me?.displayName || "Kliencie"}</h1>
+            <p className="mt-1 text-zinc-600">Panel konta i szybki dostęp do najważniejszych funkcji.</p>
+          </div>
+          <Button variant="outline" onClick={onLogout} disabled={loggingOut}>{loggingOut ? "Wylogowanie..." : "Wyloguj"}</Button>
         </div>
-        <Button variant="secondary" onClick={onLogout} disabled={loggingOut}>
-          {loggingOut ? "Wylogowywanie..." : "Wyloguj"}
-        </Button>
+      </Card>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <Link href="/account/orders" className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm hover:border-lime-500">
+          <p className="text-sm text-zinc-500">Zamówienia</p>
+          <p className="mt-1 text-2xl font-bold text-zinc-900">{recentOrders.length}</p>
+        </Link>
+        <Link href="/account/returns" className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm hover:border-lime-500">
+          <p className="text-sm text-zinc-500">Zwroty</p>
+          <p className="mt-1 text-2xl font-bold text-zinc-900">Historia</p>
+        </Link>
+        <Link href="/cart" className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm hover:border-lime-500">
+          <p className="text-sm text-zinc-500">Koszyk</p>
+          <p className="mt-1 text-2xl font-bold text-zinc-900">Przejdź →</p>
+        </Link>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <Card className="space-y-4">
-          <h2 className="text-lg font-semibold text-white">Dane konta</h2>
-           <div className="grid gap-3 md:grid-cols-2">
-            <Input placeholder="Imię i nazwisko" value={form.displayName} onChange={(e) => setForm((p) => ({ ...p, displayName: e.target.value }))} />
-            <Input placeholder="Telefon" value={form.phoneNumber} onChange={(e) => setForm((p) => ({ ...p, phoneNumber: e.target.value }))} />
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            <Input placeholder="Imię i nazwisko" value={form.displayName} onChange={(e) => setForm((p) => ({ ...p, displayName: e.target.value }))} />
-            <Input placeholder="Telefon" value={form.phoneNumber} onChange={(e) => setForm((p) => ({ ...p, phoneNumber: e.target.value }))} />
-          </div>
-       
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h2 className="mb-4 text-2xl font-bold text-zinc-900">Dane konta i adres</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input placeholder="Imię i nazwisko" value={form.displayName} onChange={(e) => setForm((p) => ({ ...p, displayName: e.target.value }))} />
           <Input placeholder="E-mail" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
-
-          <h3 className="pt-2 text-sm font-semibold uppercase tracking-wide text-slate-300">Domyślny adres</h3>
-          <div className="grid gap-3 md:grid-cols-2">
-            <Input placeholder="Odbiorca" value={form.addressFullName} onChange={(e) => setForm((p) => ({ ...p, addressFullName: e.target.value }))} />
-            <Input placeholder="Kraj" value={form.addressCountry} onChange={(e) => setForm((p) => ({ ...p, addressCountry: e.target.value }))} />
-            <Input placeholder="Ulica i numer" value={form.addressLine1} onChange={(e) => setForm((p) => ({ ...p, addressLine1: e.target.value }))} className="md:col-span-2" />
-            <Input placeholder="Kod pocztowy" value={form.addressPostalCode} onChange={(e) => setForm((p) => ({ ...p, addressPostalCode: e.target.value }))} />
-            <Input placeholder="Miasto" value={form.addressCity} onChange={(e) => setForm((p) => ({ ...p, addressCity: e.target.value }))} />
-          </div>
-          
-          {saveMsg && <p className="text-sm text-slate-300">{saveMsg}</p>}
-
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={onSaveProfile} disabled={saving}>{saving ? "Zapisywanie..." : "Zapisz dane"}</Button>
-            <Button asChild variant="secondary"><Link href="/account/orders">Przejdź do zamówień</Link></Button>
-            <Button asChild variant="outline"><Link href="/account/returns">Przejdź do zwrotów</Link></Button>
-          </div>
-        </Card>
-
-        <div className="space-y-4">
-          <Card>
-            <h2 className="text-base font-semibold text-white">Skróty</h2>
-            <div className="mt-3 space-y-2 text-sm">
-              <Link href="/account/orders" className="block text-primary hover:text-primary/80">Twoje zamówienia →</Link>
-              <Link href="/account/returns" className="block text-primary hover:text-primary/80">Zwroty i reklamacje →</Link>
-              <Link href="/cart" className="block text-slate-300 hover:text-white">Twój koszyk →</Link>
-              <Link href="/products" className="block text-slate-300 hover:text-white">Produkty →</Link>
-            </div>
-          </Card>
-
-          <Card>
-            <h2 className="text-base font-semibold text-white">Ostatnie zamówienia</h2>
-            {recentOrders.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-300">Brak zamówień.</p>
-            ) : (
-              <div className="mt-3 space-y-3">
-                {recentOrders.map((order) => (
-                  <div key={order.id} className="rounded-2xl border border-slate-800 bg-slate-900/50 p-3">
-                    <div className="flex items-center justify-between gap-3 text-sm">
-                      <span className="font-semibold text-white">{order.orderNumber}</span>
-                      <span className="text-slate-300">{formatMoney(order.totalAmount)}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-slate-400">{formatDate(order.createdAt)} · {order.paymentStatus}</div>
-                    <Link href={`/account/orders/${order.id}`} className="mt-2 inline-block text-xs text-primary hover:text-primary/80">Szczegóły →</Link>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+          <Input placeholder="Telefon" value={form.phoneNumber} onChange={(e) => setForm((p) => ({ ...p, phoneNumber: e.target.value }))} />
+          <Input placeholder="Imię i nazwisko (adres)" value={form.addressFullName} onChange={(e) => setForm((p) => ({ ...p, addressFullName: e.target.value }))} />
+          <Input placeholder="Ulica i numer" value={form.addressLine1} onChange={(e) => setForm((p) => ({ ...p, addressLine1: e.target.value }))} />
+          <Input placeholder="Kod pocztowy" value={form.addressPostalCode} onChange={(e) => setForm((p) => ({ ...p, addressPostalCode: e.target.value }))} />
+          <Input placeholder="Miasto" value={form.addressCity} onChange={(e) => setForm((p) => ({ ...p, addressCity: e.target.value }))} />
+          <Input placeholder="Kraj" value={form.addressCountry} onChange={(e) => setForm((p) => ({ ...p, addressCountry: e.target.value }))} />
         </div>
-      </div>
+
+        <div className="mt-4 flex items-center gap-3">
+          <Button className="bg-lime-600 hover:bg-lime-700" onClick={onSaveProfile} disabled={saving}>{saving ? "Zapisywanie..." : "Zapisz zmiany"}</Button>
+          {saveMsg && <p className="text-sm text-zinc-600">{saveMsg}</p>}
+        </div>
+      </Card>
+
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-2xl font-bold text-zinc-900">Ostatnie zamówienia</h2>
+          <Link href="/account/orders" className="text-sm font-medium text-lime-700 hover:text-lime-800">Zobacz wszystkie →</Link>
+        </div>
+
+        {recentOrders.length === 0 ? (
+          <p className="text-zinc-600">Brak zamówień.</p>
+        ) : (
+          <div className="space-y-3">
+            {recentOrders.map((order) => (
+              <div key={order.id} className="rounded-xl border border-zinc-200 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-zinc-900">{order.orderNumber}</p>
+                  <p className="text-sm text-zinc-500">{formatDate(order.createdAt)}</p>
+                  <p className="font-semibold text-zinc-900">{formatMoney(order.totalAmount)}</p>
+                  <Link href={`/account/orders/${order.id}`} className="text-sm text-lime-700 hover:text-lime-800">Szczegóły</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </section>
   );
 }

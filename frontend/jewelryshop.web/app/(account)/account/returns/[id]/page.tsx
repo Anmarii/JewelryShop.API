@@ -22,19 +22,19 @@ export default function ReturnDetailsPage() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Błąd pobierania zwrotu."));
   }, [params?.id]);
 
-  if (error) return <Card className="text-red-200">{error}</Card>;
-  if (!data) return <Card className="text-slate-300">Ładowanie...</Card>;
+  if (error) return <Card className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">{error}</Card>;
+  if (!data) return <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Ładowanie...</Card>;
 
   return (
     <section className="space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <Link href="/account/returns" className="text-sm text-slate-400 hover:text-white">← Wróć do zwrotów</Link>
+        <Link href="/account/returns" className="text-sm font-medium text-lime-700 hover:text-lime-800">← Wróć do zwrotów</Link>
         <ReturnStatusBadge status={data.status} />
       </div>
 
-      <Card>
-        <h1 className="text-xl text-white">{data.rmaNumber}</h1>
-        <p className="text-sm text-slate-300">Powód: {data.reason}</p>
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h1 className="text-3xl font-bold text-zinc-900">{data.rmaNumber}</h1>
+        <p className="mt-1 text-zinc-600">Powód: {data.reason}</p>
       </Card>
 
       <RefundSummaryCard
@@ -43,13 +43,13 @@ export default function ReturnDetailsPage() {
         refundStatus={data.refundStatus}
       />
 
-      <Card>
-        <h2 className="mb-3 text-base text-white">Pozycje zwrotu</h2>
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h2 className="mb-3 text-2xl font-bold text-zinc-900">Pozycje zwrotu</h2>
         <ReturnLineTable lines={data.lines} />
       </Card>
 
-      <Card>
-        <h2 className="mb-3 text-base text-white">Historia</h2>
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h2 className="mb-3 text-2xl font-bold text-zinc-900">Historia</h2>
         <ReturnTimeline events={data.events} />
       </Card>
     </section>

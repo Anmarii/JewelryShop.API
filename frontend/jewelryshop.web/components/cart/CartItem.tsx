@@ -12,73 +12,79 @@ type Props = {
   onRemove: (variantId: string) => void;
 };
 
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+
+function resolveImageUrl(url?: string | null) {
+  if (!url) return "/file.svg";
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (!API_BASE) return url;
+  return `${API_BASE.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
+}
+
 export function CartItem({ item, issues = [], onQuantityChange, onRemove }: Props) {
   const inStock = item.availableQuantity > 0;
   const unitPrice = item.unitPrice ?? item.unitPriceSnapshot ?? 0;
   const lineTotal = item.lineTotal ?? item.lineTotalSnapshot ?? unitPrice * item.quantity;
   const sku = item.sku ?? item.skuSnapshot ?? "-";
+
   return (
-    <article className="rounded-3xl border border-zinc-200/80 bg-white/95 p-4 shadow-sm transition hover:shadow-md">
-      <div className="flex gap-4">
-        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-zinc-100">
+    <article className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+      <div className="grid gap-4 sm:grid-cols-[120px_1fr_auto] sm:items-start">
+        <div className="h-[120px] w-[120px] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
           {item.mainImageUrl ? (
-            <img src={item.mainImageUrl} alt={item.productName ?? "Produkt"} className="h-full w-full object-cover" />
+            <img src={resolveImageUrl(item.mainImageUrl)} alt={item.productName ?? "Produkt"} className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-[10px] text-zinc-500">Brak zdjęcia</div>
+            <div className="flex h-full items-center justify-center text-xs text-zinc-500">Brak zdjęcia</div>
           )}
         </div>
 
-       <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              {item.productSlug ? (
-                <Link href={`/products/${item.productSlug}`} className="text-sm font-semibold text-zinc-900 hover:text-amber-700">
-                  {item.productName ?? "Produkt"}
-                </Link>
-              ) : (
-                <div className="text-sm font-semibold text-zinc-900">{item.productName ?? "Produkt"}</div>
-              )}
+        <div>
+          {item.productSlug ? (
+            <Link href={`/products/${item.productSlug}`} className="text-xl font-semibold text-zinc-900 hover:text-lime-700">
+              {item.productName ?? "Produkt"}
+            </Link>
+          ) : (
+            <h3 className="text-xl font-semibold text-zinc-900">{item.productName ?? "Produkt"}</h3>
+          )}
 
-             <div className="mt-1 text-xs text-zinc-500">SKU: {sku}</div>
+          <p className="mt-1 text-sm text-zinc-500">SKU: {sku}</p>
+          <p className="mt-1 text-sm text-zinc-500">Cena sztuki: {formatMoney(unitPrice)}</p>
 
-             {!item.isActive && <div className="mt-1 text-xs text-red-600">Produkt nieaktywny</div>}
-              {!inStock && <div className="mt-1 text-xs text-red-600">Brak na stanie</div>}
-            </div>
+          {!item.isActive && <p className="mt-2 text-sm text-red-600">Produkt jest nieaktywny.</p>}
+          {!inStock && <p className="mt-1 text-sm text-red-600">Produkt jest wyprzedany.</p>}
 
-             {issues.length > 0 && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
-              {issues.map((x, idx) => (
-                <div key={idx}>• {x.message}</div>
+          {issues.length > 0 && (
+            <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+              {issues.map((issue, idx) => (
+                <p key={idx}>• {issue.message}</p>
               ))}
             </div>
           )}
-
-
-          <div className="text-right">
-            <div className="text-sm font-semibold text-primary">{formatMoney(lineTotal)}</div>
-            <div className="text-xs text-slate-400">{formatMoney(unitPrice)} / szt.</div>
-          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-zinc-600">Ilość</span>
-              <input
-                className="w-20 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
-                type="number"
-                min={1}
-                max={Math.max(1, item.availableQuantity)}
-                value={item.quantity}
-                onChange={(e) => onQuantityChange(item.productVariantId, Number(e.target.value))}
-              />
-              <span className="text-xs text-zinc-500">dostępne: {item.availableQuantity}</span>
-            </div>
-
-          <Button variant="outline" onClick={() => onRemove(item.productVariantId)}>
-              Usuń
-            </Button>
-          </div>
+        <div className="text-right">
+          <div className="text-sm text-zinc-500">Razem</div>
+          <div className="text-3xl font-bold text-zinc-900">{formatMoney(lineTotal)}</div>
         </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium text-zinc-700">Ilość</span>
+          <input
+            className="w-20 rounded-lg border border-zinc-300 px-3 py-2 text-center text-sm"
+            type="number"
+            min={1}
+            max={Math.max(1, item.availableQuantity)}
+            value={item.quantity}
+            onChange={(e) => onQuantityChange(item.productVariantId, Number(e.target.value))}
+          />
+          <span className="text-xs text-zinc-500">Dostępne: {item.availableQuantity}</span>
+        </div>
+
+        <Button variant="outline" onClick={() => onRemove(item.productVariantId)}>
+          Usuń
+        </Button>
       </div>
     </article>
   );

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Menu } from "lucide-react";
+import { Menu, User } from "lucide-react";
 
 import { CartNavLink } from "@/components/layout/CartNavLink";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,7 @@ export function StorefrontHeader() {
           <Link href="/products" className="transition hover:text-foreground">Nowości</Link>
           <Link href="/products" className="transition hover:text-foreground">Kampanie</Link>
           <CartNavLink />
-          <Link href="/account" className="transition hover:text-foreground">Konto</Link>
+          <Link href="/account" className="inline-flex items-center gap-1.5 transition hover:text-foreground"><User className="h-4 w-4" /> Konto</Link>
         </nav>
 
         <div className="flex items-center gap-3">
@@ -66,7 +66,7 @@ export function StorefrontHeader() {
                   <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Nowości</Link>
                   <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Kampanie</Link>
                   <div onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><CartNavLink showPreview={false} /></div>
-                  <Link href="/account" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Konto</Link>
+                  <Link href="/account" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><span className="inline-flex items-center gap-1.5"><User className="h-4 w-4" /> Konto</span></Link>
 
                   <div className="my-2 h-px bg-border" />
 

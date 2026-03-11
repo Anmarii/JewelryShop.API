@@ -159,6 +159,7 @@ public sealed class CartService : ICartService
             throw new CartItemNotFoundException(cartId, productVariantId);
 
         cart.Items.Remove(item);
+        _db.CartItems.Remove(item);
         cart.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();

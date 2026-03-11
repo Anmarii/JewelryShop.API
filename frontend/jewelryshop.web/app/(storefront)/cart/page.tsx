@@ -11,9 +11,9 @@ import { CartSummary } from "@/components/cart/CartSummary";
 import type { Cart, CartValidationIssue, ValidateCartResponse } from "@/lib/api/carts";
 import {
   getCurrentCart,
-  validateCurrentCart,
-  updateCurrentCartItemQuantity,
   removeCurrentCartItem,
+  updateCurrentCartItemQuantity,
+  validateCurrentCart,
 } from "@/lib/api/carts";
 
 import { emitCartUpdated } from "@/lib/cart/events";
@@ -32,8 +32,6 @@ export default function CartPage() {
     }
     return map;
   }, [validation]);
-
-  
 
   useEffect(() => {
     let cancelled = false;
@@ -65,12 +63,10 @@ export default function CartPage() {
       const updated = await updateCurrentCartItemQuantity(variantId, quantity);
       setCart(updated);
       emitCartUpdated(updated.totalQuantity);
-
-      const v = await validateCurrentCart();
-      setValidation(v);
+      setValidation(await validateCurrentCart());
     } catch (e) {
       console.error(e);
-      setMsg("Nie udało się zmienić ilości (sprawdź stan magazynu).");
+      setMsg("Nie udało się zmienić ilości. Sprawdź dostępność produktu.");
     }
   }
 
@@ -80,12 +76,10 @@ export default function CartPage() {
       const updated = await removeCurrentCartItem(variantId);
       setCart(updated);
       emitCartUpdated(updated.totalQuantity);
-
-      const v = await validateCurrentCart();
-      setValidation(v);
+      setValidation(await validateCurrentCart());
     } catch (e) {
       console.error(e);
-      setMsg("Nie udało się usunąć pozycji.");
+      setMsg("Nie udało się usunąć pozycji z koszyka.");
     }
   }
 
@@ -96,42 +90,39 @@ export default function CartPage() {
       setValidation(v);
 
       if (!v.isValid) {
-        setMsg("Koszyk wymaga poprawek przed płatnością.");
+        setMsg("Przed checkoutem popraw ilości lub usuń niedostępne produkty.");
         return;
       }
       router.push("/checkout");
     } catch (e) {
       console.error(e);
-      setMsg("Nie udało się zwalidować koszyka.");
+      setMsg("Nie udało się przejść do checkoutu.");
     }
   }
 
-  const firstProductSlug = cart?.items.find((x) => x.productSlug)?.productSlug;
-  const firstProductAnchor = firstProductSlug ? encodeURIComponent(firstProductSlug) : null;
-  const continueShoppingHref = firstProductSlug
-    ? `/products#product-${firstProductAnchor}`
-    : "/products";
+  const continueShoppingHref = "/products";
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 py-12">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold text-white">Koszyk</h1>
-          <p className="text-sm text-slate-300">Sprawdź produkty przed przejściem do płatności.</p>
+    <section className="mx-auto w-full max-w-7xl space-y-6 px-6 py-10">
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-4xl font-bold text-zinc-900">Twój koszyk</h1>
+          <Link href={continueShoppingHref} className="text-sm font-medium text-lime-700 hover:text-lime-800">
+            + Dodaj więcej produktów
+          </Link>
         </div>
-        <Link href={continueShoppingHref} className="text-sm text-primary hover:text-primary/80">
-          Kontynuuj zakupy →
-        </Link>
-      </div>
+      </Card>
 
       {msg && (
-        <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-200">{msg}</div>
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">{msg}</div>
       )}
 
       {!cart || cart.items.length === 0 ? (
-        <Card className="p-6 text-sm text-slate-300">Koszyk jest pusty.</Card>
+        <Card className="rounded-2xl border border-zinc-200 bg-white p-8 text-zinc-600">
+          Koszyk jest pusty. Dodaj produkty, aby przejść do checkoutu.
+        </Card>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+        <div className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
           <div className="space-y-4">
             {cart.items.map((item) => (
               <CartItem

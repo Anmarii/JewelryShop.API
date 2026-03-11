@@ -5,19 +5,41 @@ type Props = {
   lines: ReturnRequestLineDto[];
 };
 
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+
+function resolveImageUrl(url?: string | null) {
+  if (!url) return "/file.svg";
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (!API_BASE) return url;
+  return `${API_BASE.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
+}
+
 export function ReturnLineTable({ lines }: Props) {
-  if (lines.length === 0) return <p className="text-sm text-slate-400">Brak pozycji.</p>;
+  if (lines.length === 0) return <p className="text-sm text-zinc-500">Brak pozycji.</p>;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {lines.map((line) => (
-        <div key={line.id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 text-sm text-slate-300">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Ilość: {line.quantityRequested}</span>
-            <span>{formatMoney(line.lineRefundAmount ?? line.unitPriceSnapshot * line.quantityRequested)}</span>
+        <div key={line.id} className="grid gap-4 rounded-xl border border-zinc-200 p-4 sm:grid-cols-[88px_1fr_auto] sm:items-start">
+          <div className="h-[88px] w-[88px] overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100">
+            {line.mainImageUrl ? (
+              <img src={resolveImageUrl(line.mainImageUrl)} alt={line.productNameSnapshot || "Produkt"} className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full items-center justify-center text-[10px] text-zinc-500">Brak zdjęcia</div>
+            )}
           </div>
-          <p className="mt-1 text-xs text-slate-400">Powód: {line.reasonCode}</p>
-          {line.inspectionNote && <p className="mt-1 text-xs text-slate-400">Inspekcja: {line.inspectionNote}</p>}
+
+          <div className="text-sm text-zinc-700">
+            <p className="font-semibold text-zinc-900">{line.productNameSnapshot || "Produkt"}</p>
+            <p className="text-xs text-zinc-500">SKU: {line.skuSnapshot || "-"}</p>
+            <p className="mt-1">Ilość: {line.quantityRequested}</p>
+            <p className="text-xs text-zinc-500">Powód: {line.reasonCode}</p>
+            {line.inspectionNote && <p className="mt-1 text-xs text-zinc-500">Inspekcja: {line.inspectionNote}</p>}
+          </div>
+
+          <div className="text-right font-semibold text-zinc-900">
+            {formatMoney(line.lineRefundAmount ?? line.unitPriceSnapshot * line.quantityRequested)}
+          </div>
         </div>
       ))}
     </div>

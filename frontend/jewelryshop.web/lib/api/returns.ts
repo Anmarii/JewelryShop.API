@@ -17,6 +17,9 @@ export type ReturnRequestLineDto = {
   id: string;
   orderItemId: string;
   productVariantId: string;
+  productNameSnapshot?: string | null;
+  skuSnapshot?: string | null;
+  mainImageUrl?: string | null;
   quantityRequested: number;
   quantityApproved?: number | null;
   quantityReceived?: number | null;

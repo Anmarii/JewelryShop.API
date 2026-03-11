@@ -8,12 +8,7 @@ import { Button } from "@/components/ui/button";
 
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import {
-  cancelOrder,
-  getOrders,
-  retryOrderPayment,
-  type MyOrderListItemDto,
-} from "@/lib/api/orders";
+import { cancelOrder, getOrders, retryOrderPayment, type MyOrderListItemDto } from "@/lib/api/orders";
 import { ApiError } from "@/lib/api/client";
 
 export default function OrdersPage() {
@@ -23,10 +18,7 @@ export default function OrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
-  const loginHref = useMemo(
-    () => `/account/login?redirect=${encodeURIComponent("/account/orders")}`,
-    [],
-  );
+  const loginHref = useMemo(() => `/account/login?redirect=${encodeURIComponent("/account/orders")}`, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,20 +30,14 @@ export default function OrdersPage() {
       try {
         const result = await getOrders(1, 20);
         if (cancelled) return;
-
         setItems(result.items ?? []);
         setIsUnauthorized(false);
       } catch (e: unknown) {
         if (cancelled) return;
-
         if (e instanceof ApiError && e.status === 401) {
           setIsUnauthorized(true);
         } else {
-          setError(
-            e instanceof Error
-              ? e.message
-              : "Nie udało się pobrać listy zamówień.",
-          );
+          setError(e instanceof Error ? e.message : "Nie udało się pobrać listy zamówień.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -59,7 +45,6 @@ export default function OrdersPage() {
     }
 
     void load();
-
     return () => {
       cancelled = true;
     };
@@ -68,16 +53,11 @@ export default function OrdersPage() {
   async function onRetryPayment(orderId: string) {
     setBusyOrderId(orderId);
     setError(null);
-
     try {
       const payment = await retryOrderPayment(orderId, "Stripe");
       window.location.href = payment.redirectUrl;
     } catch (e: unknown) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Nie udało się rozpocząć płatności.",
-      );
+      setError(e instanceof Error ? e.message : "Nie udało się rozpocząć płatności.");
       setBusyOrderId(null);
     }
   }
@@ -88,104 +68,59 @@ export default function OrdersPage() {
 
     try {
       await cancelOrder(orderId);
-
       const refreshed = await getOrders(1, 20);
       setItems(refreshed.items ?? []);
     } catch (e: unknown) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Nie udało się anulować zamówienia.",
-      );
+      setError(e instanceof Error ? e.message : "Nie udało się anulować zamówienia.");
     } finally {
       setBusyOrderId(null);
     }
   }
 
-  if (loading) {
-    return <Card className="p-6 text-sm text-slate-300">Ładowanie zamówień…</Card>;
-  }
+  if (loading) return <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Ładowanie zamówień…</Card>;
 
   if (isUnauthorized) {
     return (
-      <Card className="space-y-3 p-6 text-sm text-slate-300">
-        <p>Aby zobaczyć swoje zamówienia, zaloguj się na konto klienta.</p>
-        <Link href={loginHref} className="text-primary hover:text-primary/80">
-          Przejdź do logowania →
-        </Link>
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-700">
+        <p>Aby zobaczyć zamówienia, zaloguj się.</p>
+        <Link href={loginHref} className="mt-2 inline-block text-lime-700 hover:text-lime-800">Przejdź do logowania →</Link>
       </Card>
     );
   }
 
-  if (error) {
-    return <Card className="p-6 text-sm text-red-200">{error}</Card>;
-  }
+  if (error) return <Card className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">{error}</Card>;
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold text-white">Twoje zamówienia</h1>
-        <p className="text-sm text-slate-300">
-          Monitoruj status i szczegóły zamówień.
-        </p>
-      </div>
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h1 className="text-4xl font-bold text-zinc-900">Moje zamówienia</h1>
+        <p className="mt-1 text-zinc-600">Przejrzysta historia z szybkim dostępem do szczegółów i akcji.</p>
+      </Card>
 
       {items.length === 0 ? (
-        <Card className="p-6 text-sm text-slate-300">
-          Nie masz jeszcze żadnych zamówień.
-        </Card>
+        <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Nie masz jeszcze żadnych zamówień.</Card>
       ) : (
         <div className="space-y-4">
           {items.map((order) => (
-            <Card key={order.id} className="flex flex-col gap-3 p-4">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <Card key={order.id} className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr_auto] md:items-center">
                 <div>
-                  <div className="text-sm font-semibold text-white">
-                    {order.orderNumber}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    {formatDate(order.createdAt)}
-                  </div>
+                  <p className="font-semibold text-zinc-900">{order.orderNumber}</p>
+                  <p className="text-sm text-zinc-500">{formatDate(order.createdAt)}</p>
                 </div>
 
-                <div className="text-sm text-slate-300">
-                  {order.paymentStatus} / {order.fulfillmentStatus}
-                </div>
+                <p className="text-sm text-zinc-700">{order.paymentStatus} / {order.fulfillmentStatus}</p>
+                <p className="text-lg font-bold text-zinc-900">{formatMoney(order.totalAmount)}</p>
 
-                <div className="text-sm font-semibold text-primary">
-                  {formatMoney(order.totalAmount)}
-                </div>
-
-                <Link
-                  href={`/account/orders/${order.id}`}
-                  className="text-xs text-slate-300 hover:text-white"
-                >
-                  Szczegóły →
+                <Link href={`/account/orders/${order.id}`} className="text-sm font-medium text-lime-700 hover:text-lime-800">
+                  Szczegóły
                 </Link>
               </div>
 
               {(order.canRetryPayment || order.canCancel) && (
-                <div className="flex flex-wrap gap-2">
-                  {order.canRetryPayment && (
-                    <Button
-                      size="sm"
-                      onClick={() => onRetryPayment(order.id)}
-                      disabled={busyOrderId === order.id}
-                    >
-                      Ponów płatność
-                    </Button>
-                  )}
-
-                  {order.canCancel && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => onCancelOrder(order.id)}
-                      disabled={busyOrderId === order.id}
-                    >
-                      Anuluj zamówienie
-                    </Button>
-                  )}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {order.canRetryPayment && <Button size="sm" onClick={() => onRetryPayment(order.id)} disabled={busyOrderId === order.id}>Ponów płatność</Button>}
+                  {order.canCancel && <Button size="sm" variant="secondary" onClick={() => onCancelOrder(order.id)} disabled={busyOrderId === order.id}>Anuluj</Button>}
                 </div>
               )}
             </Card>

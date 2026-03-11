@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+
 import { Card } from "@/components/ui/card";
 import { getAdminReturns, type ReturnRequestListItemDto } from "@/lib/api/returns";
 import { formatDate } from "@/lib/format/date";
@@ -19,23 +20,27 @@ export default function AdminReturnsPage() {
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold text-white">Zwroty (admin)</h1>
-        <p className="text-sm text-slate-300">Wszystkie zgłoszenia zwrotu klientów.</p>
-      </div>
+     <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h2 className="text-3xl font-bold text-zinc-900">Zwroty</h2>
+        <p className="text-zinc-600">Wszystkie zgłoszenia zwrotów klientów.</p>
+      </Card>
 
-      <Card>
-        {error && <p className="text-sm text-red-200">{error}</p>}
-        {!error && items.length === 0 && <p className="text-sm text-slate-300">Brak zgłoszeń.</p>}
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        {error && <p className="text-red-700">{error}</p>}
+        {!error && items.length === 0 && <p className="text-zinc-600">Brak zgłoszeń.</p>}
+
+      
         <div className="space-y-3">
           {items.map((item) => (
-            <div key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
+            <div key={item.id} className="rounded-xl border border-zinc-200 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-white">{item.rmaNumber}</span>
+                <span className="font-semibold text-zinc-900">{item.rmaNumber}</span>
                 <ReturnStatusBadge status={item.status} />
               </div>
-              <p className="text-xs text-slate-400">{formatDate(item.requestedAt)}</p>
-              <Link href={`/admin/returns/${item.id}`} className="mt-1 inline-block text-xs text-primary hover:text-primary/80">Szczegóły →</Link>
+              <p className="mt-1 text-sm text-zinc-500">{formatDate(item.requestedAt)}</p>
+              <Link href={`/admin/returns/${item.id}`} className="mt-2 inline-block text-sm font-medium text-lime-700 hover:text-lime-800">
+                Szczegóły →
+              </Link>
             </div>
           ))}
         </div>

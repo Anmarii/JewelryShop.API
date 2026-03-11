@@ -32,6 +32,7 @@ export type OrderItemDto = {
   productNameSnapshot?: string;
   skuSnapshot: string;
   variantAttributesSnapshot?: string;
+  mainImageUrl?: string | null;
 };
 
 export type ShipmentDto = {
