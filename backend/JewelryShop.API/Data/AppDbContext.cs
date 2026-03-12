@@ -203,7 +203,7 @@ namespace JewelryShop.API.Data
                     .HasForeignKey(x => x.ProductVariantId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
- 
+
             modelBuilder.Entity<ShippingMethod>(b =>
             {
                 b.HasIndex(x => x.Code).IsUnique();
@@ -224,6 +224,16 @@ namespace JewelryShop.API.Data
             modelBuilder.Entity<AppUser>()
                 .HasIndex(u => u.Email)
                 .IsUnique();
+
+            modelBuilder.Entity<AppUser>()
+                .HasIndex(u => u.CustomerNumber)
+                .IsUnique();
+
+            modelBuilder.Entity<AppUser>()
+                .Property(u => u.Role)
+                .HasMaxLength(32)
+                 .HasDefaultValue(JewelryShop.API.Application.Auth.AuthRoles.Customer)
+                .IsRequired();
 
             modelBuilder.Entity<Order>()
                 .HasOne(o => o.User)

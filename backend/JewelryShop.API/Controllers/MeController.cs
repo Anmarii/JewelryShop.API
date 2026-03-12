@@ -100,6 +100,8 @@ public class MeController : ControllerBase
             Id = user.Id,
             Email = user.Email,
             DisplayName = user.DisplayName,
+            CustomerNumber = user.CustomerNumber,
+            Role = user.Role,
             PhoneNumber = user.DefaultAddressPhone,
             DefaultAddress = MapDefaultAddress(user)
         };

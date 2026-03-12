@@ -59,11 +59,11 @@ public sealed class OrderService : IOrderService
         AppUser? user = null;
         if (userId.HasValue)
         {
-            user = await _db.Users.FirstOrDefaultAsync(u=> u.Id == userId.Value);
+            user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId.Value);
         }
 
         var (billingAddress, shippingAddress) = ResolveCheckoutAddresses(request, user);
-        
+
         // Jedno wspólne źródło prawdy dla current cart
         var resolvedCart = await _cartService.ResolveCurrentCartEntityAsync(
             userId,
@@ -228,7 +228,7 @@ public sealed class OrderService : IOrderService
                 ApplyDefaultAddress(user, shippingAddress);
                 user.UpdatedAt = now;
             }
-        } 
+        }
         // Zamknięcie koszyka po checkout
         cart.IsCheckedOut = true;
         cart.UpdatedAt = now;
@@ -252,6 +252,9 @@ public sealed class OrderService : IOrderService
         return _db.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+                .ThenInclude(i => i.ProductVariant)
+                    .ThenInclude(v => v.Product)
+                        .ThenInclude(p => p.Images)
             .Include(o => o.Shipments)
             .Include(o => o.StatusHistory.OrderByDescending(h => h.CreatedAt));
     }
@@ -265,9 +268,9 @@ public sealed class OrderService : IOrderService
     }
 
     private static (OrderAddressDto BillingAddress, OrderAddressDto ShippingAddress)
-        ResolveCheckoutAddresses( CheckoutOrderRequest request, AppUser? user)
+        ResolveCheckoutAddresses(CheckoutOrderRequest request, AppUser? user)
     {
-        if(request.UseDafaultAddress)
+        if (request.UseDafaultAddress)
         {
             if (user is null || !HasUserDefaultAddress(user))
                 throw new ArgumentException("Default address is not avaible for this user.");
@@ -281,7 +284,7 @@ public sealed class OrderService : IOrderService
 
     }
 
-    private static bool HasUserDefaultAddress( AppUser user)
+    private static bool HasUserDefaultAddress(AppUser user)
     {
         return !string.IsNullOrWhiteSpace(user.DefaultAddressFullName)
             && !string.IsNullOrWhiteSpace(user.DefaultAddressLine1)
@@ -290,7 +293,7 @@ public sealed class OrderService : IOrderService
             && !string.IsNullOrWhiteSpace(user.DefaultAddressCountry);
     }
 
-    private static OrderAddressDto MapDefaultAddress (AppUser user)
+    private static OrderAddressDto MapDefaultAddress(AppUser user)
     {
         return new OrderAddressDto
         {
@@ -300,7 +303,7 @@ public sealed class OrderService : IOrderService
             Line2 = user.DefaultAddressLine2,
             PostalCode = user.DefaultAddressPostalCode!,
             City = user.DefaultAddressCity!,
-            Country = user.DefaultAddressCountry!,  
+            Country = user.DefaultAddressCountry!,
             Region = user.DefaultAddressRegion,
             Phone = user.DefaultAddressPhone
 
@@ -429,7 +432,13 @@ public sealed class OrderService : IOrderService
                 LineTotalSnapshot = i.LineTotalSnapshot,
                 ProductNameSnapshot = i.ProductNameSnapshot,
                 SkuSnapshot = i.SkuSnapshot,
-                VariantAttributesSnapshot = i.VariantAttributesSnapshot
+                VariantAttributesSnapshot = i.VariantAttributesSnapshot,
+                ProductSlug = i.ProductVariant?.Product?.Slug,
+                MainImageUrl = i.ProductVariant?.Product?.Images
+                    .OrderBy(img => img.IsMain ? 0 : 1)
+                    .ThenBy(img => img.SortOrder)
+                    .Select(img => img.Url)
+                    .FirstOrDefault()
             }).ToList()
         };
     }

@@ -32,6 +32,7 @@ export type OrderItemDto = {
   productNameSnapshot?: string;
   skuSnapshot: string;
   variantAttributesSnapshot?: string;
+  productSlug?: string | null;
   mainImageUrl?: string | null;
 };
 
@@ -94,6 +95,7 @@ export type MyOrderListItemDto = {
   totalAmount: number;
   totalQuantity: number;
   createdAt: string;
+  paidAt?: string | null;
   trackingNumber?: string | null;
   trackingUrl?: string | null;
   canRetryPayment?: boolean;

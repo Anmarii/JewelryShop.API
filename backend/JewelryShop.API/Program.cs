@@ -1,23 +1,23 @@
-﻿using System.IO;
-using System.Text.Json;
-using System.Text;
-using System.Text.Json.Serialization;
-using JewelryShop.API.Application.Auth;
+﻿using JewelryShop.API.Application.Auth;
+using JewelryShop.API.Application.Email;
 using JewelryShop.API.Application.Services.Auth;
-
 using JewelryShop.API.Application.Services.Carts;
+using JewelryShop.API.Application.Services.Customers;
 using JewelryShop.API.Application.Services.Orders;
+using JewelryShop.API.Application.Services.Payments;
 using JewelryShop.API.Application.Services.Products;
 using JewelryShop.API.Application.Services.Returns;
 using JewelryShop.API.Data;
+using JewelryShop.API.Entities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using JewelryShop.API.Application.Services.Payments;
-using JewelryShop.API.Application.Email;
-using JewelryShop.API.Entities;
 using Stripe;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 
 //var builder = WebApplication.CreateBuilder(args);
@@ -152,7 +152,8 @@ builder.Services.AddScoped<IPaymentProviderResolver, PaymentProviderResolver>();
 
 builder.Services.AddScoped<IPaymentProvider, StripePaymentProvider>();
 builder.Services.AddScoped<IPaymentProvider, PayPalPaymentProvider>();
-builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ICustomerNumberService, CustomerNumberService>();
+builder.Services.AddScoped<IAccountAuthService, AccountAuthService>();
 builder.Services.AddScoped<IReturnService, ReturnService>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();

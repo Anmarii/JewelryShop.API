@@ -9,6 +9,9 @@ public class OrderItemResponse
     public string VariantAttributesSnapshot { get; set; } = null!;
     public string SkuSnapshot { get; set; } = null!;
 
+    public string? ProductSlug { get; set; }
+    public string? MainImageUrl { get; set; }
+
     public int Quantity { get; set; }
     public decimal UnitPriceSnapshot { get; set; }
     public decimal LineTotalSnapshot { get; set; }

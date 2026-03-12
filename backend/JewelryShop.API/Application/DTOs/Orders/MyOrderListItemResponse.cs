@@ -11,6 +11,7 @@ public class MyOrderListItemResponse
     public decimal TotalAmount { get; set; }
     public int TotalQuantity { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime? PaidAt { get; set; }
     public string? TrackingNumber { get; set; }
     public string? TrackingUrl { get; set; }
     public bool CanRetryPayment { get; set; }

@@ -2,6 +2,7 @@
 using JewelryShop.API.Application.DTOs.Common;
 using JewelryShop.API.Application.DTOs.Orders;
 using JewelryShop.API.Application.DTOs.Payments;
+using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Payments;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
@@ -21,7 +22,7 @@ public class MyOrdersController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IPaymentService _payments;
 
-    public MyOrdersController(AppDbContext db, IPaymentService payments  )
+    public MyOrdersController(AppDbContext db, IPaymentService payments)
     {
         _db = db;
         _payments = payments;
@@ -57,6 +58,7 @@ public class MyOrdersController : ControllerBase
                 TotalAmount = o.TotalAmount,
                 TotalQuantity = o.TotalQuantity,
                 CreatedAt = o.CreatedAt,
+                PaidAt = o.PaidAt,
                 TrackingNumber = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingNumber).FirstOrDefault(),
                 TrackingUrl = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingUrl).FirstOrDefault(),
                 CanRetryPayment = o.Status == OrderStatus.Pending && o.PaymentStatus != PaymentStatus.Paid,
@@ -88,13 +90,27 @@ public class MyOrdersController : ControllerBase
         if (order.PaymentStatus == PaymentStatus.Paid)
             return BadRequest(new { message = "Order is already paid." });
 
-        var result = await _payments.StartAsync(new StartPaymentRequest
+        try
         {
-            OrderId = orderId,
-            Provider = request.Provider
-        });
+            var result = await _payments.StartAsync(new StartPaymentRequest
+            {
+                OrderId = orderId,
+                Provider = request.Provider
+            });
 
-        return Ok(result);
+            return Ok(result);
+        }
+        catch (NotEnoughStockException ex)
+        {
+            return Conflict(new
+            {
+                message = "Nie można ponowić płatności, ponieważ jeden z produktów nie jest już dostępny w wymaganej ilości.",
+                variantId = ex.VariantId,
+                requested = ex.Requested,
+                available = ex.Available
+            });
+        }
+
     }
 
     [HttpPost("{orderId:guid}/cancel")]

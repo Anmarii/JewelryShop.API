@@ -243,7 +243,13 @@ public class AdminOrdersController : ControllerBase
                     LineTotalSnapshot = i.LineTotalSnapshot,
                     ProductNameSnapshot = i.ProductNameSnapshot,
                     SkuSnapshot = i.SkuSnapshot,
-                    VariantAttributesSnapshot = i.VariantAttributesSnapshot
+                    VariantAttributesSnapshot = i.VariantAttributesSnapshot,
+                    ProductSlug = i.ProductVariant.Product.Slug,
+                    MainImageUrl = i.ProductVariant.Product.Images
+                        .OrderBy(img => img.IsMain ? 0 : 1)
+                        .ThenBy(img => img.SortOrder)
+                        .Select(img => img.Url)
+                        .FirstOrDefault()
                 }).ToList()
             })
             .FirstAsync();

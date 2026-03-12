@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
 import { cancelOrder, getOrderById, retryOrderPayment, type OrderDetailsDto } from "@/lib/api/orders";
+import { ApiError } from "@/lib/api/client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 
@@ -21,30 +22,75 @@ function resolveImageUrl(url?: string | null) {
 export default function AccountOrderDetailsPage() {
   const params = useParams<{ id: string }>();
   const orderId = params?.id;
+  const router = useRouter();
 
   const [order, setOrder] = useState<OrderDetailsDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function load(id: string) {
     const data = await getOrderById(id);
     setOrder(data);
+    setLoadError(null);
   }
 
   useEffect(() => {
     if (!orderId) return;
-    load(orderId).catch((e) => setError(e instanceof Error ? e.message : "Błąd pobierania zamówienia."));
+    load(orderId).catch((e) => setLoadError(e instanceof Error ? e.message : "Błąd pobierania zamówienia."));
   }, [orderId]);
 
+
+  function getReturnValidationMessage() {
+    if (!order) return "Nie można zgłosić zwrotu dla tego zamówienia.";
+
+    if (order.paymentStatus !== "Paid" && order.paymentStatus !== "PartiallyRefunded") {
+      return "Nie można zgłosić zwrotu dla zamówienia bez zrealizowanej płatności.";
+    }
+
+    if (!order.paidAt) {
+      return "Nie można zgłosić zwrotu, ponieważ płatność nie została jeszcze zaksięgowana.";
+    }
+
+    const paidAt = new Date(order.paidAt);
+    if (Number.isNaN(paidAt.getTime())) {
+      return "Nie można zgłosić zwrotu dla tego zamówienia.";
+    }
+
+    const returnWindowEndsAt = new Date(paidAt);
+    returnWindowEndsAt.setDate(returnWindowEndsAt.getDate() + 30);
+
+    if (new Date() > returnWindowEndsAt) {
+      return "Termin zwrotu minął. Zwrot można zgłosić do 30 dni od opłacenia zamówienia.";
+    }
+
+    return null;
+  }
+
+  function onStartReturn() {
+    const validationMessage = getReturnValidationMessage();
+    if (validationMessage) {
+      setActionError(validationMessage);
+      return;
+    }
+
+    if (!order) return;
+    setActionError(null);
+    router.push(`/account/orders/${order.id}/return`);
+  }
   async function onRetryPayment() {
     if (!orderId) return;
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       const payment = await retryOrderPayment(orderId, "Stripe");
       window.location.href = payment.redirectUrl;
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Nie udało się ponowić płatności.");
+      if (e instanceof ApiError && e.status === 409) {
+        setActionError(e.message || "Nie można ponowić płatności, ponieważ część produktów jest niedostępna.");
+      } else {
+        setActionError(e instanceof Error ? e.message : "Nie udało się ponowić płatności.");
+      }
       setBusy(false);
     }
   }
@@ -52,18 +98,18 @@ export default function AccountOrderDetailsPage() {
   async function onCancelOrder() {
     if (!orderId) return;
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       await cancelOrder(orderId);
       await load(orderId);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Nie udało się anulować zamówienia.");
+      setActionError(e instanceof Error ? e.message : "Nie udało się anulować zamówienia.");
     } finally {
       setBusy(false);
     }
   }
 
-  if (error) return <Card className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">{error}</Card>;
+  if (loadError) return <Card className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">{loadError}</Card>;
   if (!order) return <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Ładowanie…</Card>;
 
   const latestShipment = order.shipments[0];
@@ -87,10 +133,15 @@ export default function AccountOrderDetailsPage() {
             {latestShipment?.trackingUrl && <a className="text-lime-700 hover:text-lime-800" href={latestShipment.trackingUrl}>Śledź przesyłkę</a>}
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-3">
-            {order.canRetryPayment && <Button onClick={onRetryPayment} disabled={busy}>Ponów płatność</Button>}
-            {order.canCancel && <Button variant="secondary" onClick={onCancelOrder} disabled={busy}>Anuluj</Button>}
-            <Button asChild variant="outline"><Link href={`/account/orders/${order.id}/return`}>Zgłoś zwrot</Link></Button>
+          <div className="mt-4 space-y-3">
+            {actionError && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>
+            )}
+            <div className="flex flex-wrap gap-3">
+              {order.canRetryPayment && <Button onClick={onRetryPayment} disabled={busy}>Ponów płatność</Button>}
+              {order.canCancel && <Button variant="secondary" onClick={onCancelOrder} disabled={busy}>Anuluj</Button>}
+              <Button variant="outline" onClick={onStartReturn} disabled={busy}>Zgłoś zwrot</Button>
+            </div>
           </div>
         </Card>
 
@@ -118,7 +169,13 @@ export default function AccountOrderDetailsPage() {
               </div>
 
               <div>
-                <p className="font-semibold text-zinc-900">{item.productNameSnapshot || item.skuSnapshot}</p>
+                {item.productSlug ? (
+                  <Link href={`/products/${item.productSlug}`} className="font-semibold text-zinc-900 underline-offset-2 hover:underline">
+                    {item.productNameSnapshot || item.skuSnapshot}
+                  </Link>
+                ) : (
+                  <p className="font-semibold text-zinc-900">{item.productNameSnapshot || item.skuSnapshot}</p>
+                )}
                 <p className="text-sm text-zinc-500">{item.variantAttributesSnapshot}</p>
                 <p className="text-sm text-zinc-500">SKU: {item.skuSnapshot}</p>
               </div>

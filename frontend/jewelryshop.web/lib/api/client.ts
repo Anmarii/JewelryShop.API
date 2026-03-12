@@ -2,11 +2,13 @@ import { getAccessToken } from "@/lib/auth/accessToken";
 
 export class ApiError extends Error {
   status: number;
+  payload?: unknown;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, payload?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.payload = payload;
   }
 }
 
@@ -40,9 +42,25 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    throw new ApiError(errorText || "Błąd API", response.status);
-  }
+   let parsedPayload: unknown;
+    let message = errorText || "Błąd API";
 
+    if (errorText) {
+      try {
+        parsedPayload = JSON.parse(errorText) as unknown;
+        if (typeof parsedPayload === "object" && parsedPayload !== null && "message" in parsedPayload) {
+          const payloadMessage = (parsedPayload as { message?: unknown }).message;
+          if (typeof payloadMessage === "string" && payloadMessage.trim().length > 0) {
+            message = payloadMessage;
+          }
+        }
+      } catch {
+        // keep plain text fallback message
+      }
+    }
+
+    throw new ApiError(message, response.status, parsedPayload);
+  }
   if (response.status === 204) return undefined as T;
 
   return (await response.json()) as T;

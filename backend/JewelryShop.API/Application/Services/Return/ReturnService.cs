@@ -26,9 +26,15 @@ public class ReturnService : IReturnService
             throw new ReturnValidationException("Order was not found for current user.");
 
         if (order.PaymentStatus is not (PaymentStatus.Paid or PaymentStatus.PartiallyRefunded))
-            throw new ReturnValidationException("Only paid orders can be returned.");
+            throw new ReturnValidationException("Nie można zgłosić zwrotu dla zamówienia bez zrealizowanej płatności.");
+
+        if (!order.PaidAt.HasValue)
+            throw new ReturnValidationException("Nie można zgłosić zwrotu, ponieważ płatność nie została jeszcze zaksięgowana.");
 
         var now = DateTime.UtcNow;
+        var returnWindowEndsAt = order.PaidAt.Value.AddDays(30);
+        if (now > returnWindowEndsAt)
+            throw new ReturnValidationException("Termin zwrotu minął. Zwrot można zgłosić do 30 dni od opłacenia zamówienia.");
         var returnRequest = new ReturnRequest
         {
             Id = Guid.NewGuid(),

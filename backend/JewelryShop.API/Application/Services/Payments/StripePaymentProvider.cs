@@ -39,16 +39,17 @@ public sealed class StripePaymentProvider : IPaymentProvider
         if (order.Status != OrderStatus.Pending)
             throw new InvalidOrderStatusForPaymentException(order.Id, order.Status.ToString());
 
-        // Rezerwacje stocku (jeśli nie ma aktywnych)
-        var hasActiveReservations = order.StockReservations.Any(r => r.Status == StockReservationStatus.Reserved);
-        if (!hasActiveReservations)
-        {
-            foreach (var item in order.Items)
-            {
-                var inventory = await _db.InventoryItems
-                    .FirstOrDefaultAsync(i => i.ProductVariantId == item.ProductVariantId);
+        // Walidacja i uzupełnienie rezerwacji stocku przed przekierowaniem do płatności.
+        // Dzięki temu klient nie przejdzie do Stripe, jeśli towar nie jest już dostępny.
+        var now = DateTime.UtcNow;
+        var hasReservationChanges = false;
 
-                var available = inventory?.Quantity ?? 0;
+        foreach (var item in order.Items)
+        {
+            var inventory = await _db.InventoryItems
+                .FirstOrDefaultAsync(i => i.ProductVariantId == item.ProductVariantId);
+
+            var available = inventory?.Quantity ?? 0;
 
                 var reservedElsewhere = await _db.OrderStockReservations
                     .Where(r => r.ProductVariantId == item.ProductVariantId
@@ -56,24 +57,32 @@ public sealed class StripePaymentProvider : IPaymentProvider
                                 && r.OrderId != order.Id)
                     .SumAsync(r => (int?)r.Quantity) ?? 0;
 
-                var effectiveAvailable = available - reservedElsewhere;
+            var effectiveAvailable = available - reservedElsewhere;
+            if (effectiveAvailable < item.Quantity)
+                throw new NotEnoughStockException(item.ProductVariantId, item.Quantity, effectiveAvailable, 0);
 
-                if (effectiveAvailable < item.Quantity)
-                    throw new NotEnoughStockException(item.ProductVariantId, item.Quantity, effectiveAvailable, 0);
+            var reservedForThisOrder = order.StockReservations
+                .Where(r => r.ProductVariantId == item.ProductVariantId && r.Status == StockReservationStatus.Reserved)
+                .Sum(r => r.Quantity);
 
-                _db.OrderStockReservations.Add(new OrderStockReservation
-                {
-                    Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    ProductVariantId = item.ProductVariantId,
-                    Quantity = item.Quantity,
-                    Status = StockReservationStatus.Reserved,
-                    CreatedAt = DateTime.UtcNow
-                });
-            }
+            var missingReservationQuantity = item.Quantity - reservedForThisOrder;
+            if (missingReservationQuantity <= 0)
+                continue;
 
-            await _db.SaveChangesAsync();
+            _db.OrderStockReservations.Add(new OrderStockReservation
+            {
+                Id = Guid.NewGuid(),
+                OrderId = order.Id,
+                ProductVariantId = item.ProductVariantId,
+                Quantity = missingReservationQuantity,
+                Status = StockReservationStatus.Reserved,
+                CreatedAt = now
+            });
+
+            hasReservationChanges = true;
         }
+        if (hasReservationChanges)
+            await _db.SaveChangesAsync();
 
         // Payment record
         var payment = new Payment

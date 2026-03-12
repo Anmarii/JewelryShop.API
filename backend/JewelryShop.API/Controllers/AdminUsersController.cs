@@ -1,5 +1,6 @@
 ﻿using JewelryShop.API.Application.Auth;
 using JewelryShop.API.Application.DTOs.Auth;
+using JewelryShop.API.Application.Services.Customers;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -14,27 +15,36 @@ namespace JewelryShop.API.Controllers;
 public class AdminUsersController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly ICustomerNumberService _customerNumberService;
 
-    public AdminUsersController(AppDbContext db)
+    public AdminUsersController(
+        AppDbContext db,
+        ICustomerNumberService customerNumberService)
     {
         _db = db;
+        _customerNumberService = customerNumberService;
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateAdminUserRequest request)
+    public async Task<IActionResult> Create([FromBody] CreateAdminUserRequest request, CancellationToken ct)
     {
         var email = request.Email.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { message = "Email is required." });
-        if (string.IsNullOrWhiteSpace(request.Password)) return BadRequest(new { message = "Password is required." });
-        if (string.IsNullOrWhiteSpace(request.DisplayName)) return BadRequest(new { message = "DisplayName is required." });
+        if (string.IsNullOrWhiteSpace(email))
+            return BadRequest(new { message = "Email is required." });
 
+        if (string.IsNullOrWhiteSpace(request.Password))
+            return BadRequest(new { message = "Password is required." });
+
+        if (string.IsNullOrWhiteSpace(request.DisplayName))
+            return BadRequest(new { message = "DisplayName is required." });
+
+        // Ten endpoint tworzy tylko adminów
         if (!string.Equals(request.Role, AuthRoles.Admin, StringComparison.OrdinalIgnoreCase))
-        {
             return BadRequest(new { message = "Admin endpoint can only create Admin users." });
-        }
 
-        var exists = await _db.Users.AnyAsync(u => u.Email == email);
-        if (exists) return Conflict(new { message = "Email already exists." });
+        var exists = await _db.Users.AnyAsync(u => u.Email == email, ct);
+        if (exists)
+            return Conflict(new { message = "Email already exists." });
 
         var (hash, salt) = PasswordHasher.HashPassword(request.Password);
 
@@ -45,18 +55,21 @@ public class AdminUsersController : ControllerBase
             DisplayName = request.DisplayName.Trim(),
             PasswordHash = hash,
             PasswordSalt = salt,
+            CustomerNumber = await _customerNumberService.GenerateAsync(ct),
+            Role = AuthRoles.Admin,
             CreatedAt = DateTime.UtcNow
         };
 
         _db.Users.Add(user);
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(ct);
 
         return Ok(new
         {
             user.Id,
             user.Email,
             user.DisplayName,
-            role = AuthRoles.Admin
+            user.CustomerNumber,
+            role = user.Role
         });
     }
 }

@@ -10,6 +10,12 @@ public class AppUser : BaseEntity
     [MaxLength(128)]
     public string DisplayName { get; set; } = null!;
 
+    [MaxLength(32)]
+    public string CustomerNumber { get; set; } = null!;
+
+    [MaxLength(32)]
+    public string Role { get; set; } = JewelryShop.API.Application.Auth.AuthRoles.Customer;
+
     // PBKDF2 (bezpieczne)
     [MaxLength(512)]
     public string PasswordHash { get; set; } = null!;
