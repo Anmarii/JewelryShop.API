@@ -36,20 +36,25 @@ type ReturnRequestDetailsDto = {
   shipments?: ReturnShipmentDto[];
 };
 
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+
+function resolveImageUrl(url?: string | null) {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  if (!API_BASE) return url;
+  return `${API_BASE.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
+}
+
 const reasonOptions = [
-  "TooSmall",
-  "TooLarge",
-  "Damaged",
-  "Defective",
-  "WrongItem",
-  "NotAsDescribed",
-  "Other",
+  { value: "NotAsDescribed", label: "Produkt niezgodny z opisem" },
+  { value: "Other", label: "Kupiony przez pomyłkę" },
+  { value: "TooSmall", label: "Nie pasuje mi" },
+  { value: "Damaged", label: "Uszkodzony" },
 ] as const;
 
 export function ReturnRequestForm({ orderId, items }: Props) {
   const validItems = useMemo(() => items.filter((item) => !!item.id), [items]);
 
-  const [reason, setReason] = useState("Chcę zwrócić produkty");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -86,6 +91,11 @@ export function ReturnRequestForm({ orderId, items }: Props) {
       ...prev,
       [orderItemId]: { ...prev[orderItemId], ...patch },
     }));
+  }
+
+  function changeQuantity(orderItemId: string, current: number, delta: number, max: number) {
+    const next = Math.max(1, Math.min(max, current + delta));
+    updateLine(orderItemId, { quantity: next });
   }
 
   function printLabel(ret: ReturnRequestDetailsDto) {
@@ -154,7 +164,7 @@ export function ReturnRequestForm({ orderId, items }: Props) {
       }
 
       const created = (await createReturnRequest(orderId, {
-        reason,
+        reason: "Zwrot produktów",
         customerComment: comment || undefined,
         lines: selectedLines,
       })) as ReturnRequestDetailsDto;
@@ -172,7 +182,7 @@ export function ReturnRequestForm({ orderId, items }: Props) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-300">Wybierz produkty, które chcesz zwrócić, ustaw ilość i powód.</p>
+      <p className="text-sm text-zinc-600">Wybierz produkty, ilość do zwrotu i powód.</p>
 
       <div className="space-y-3">
         {validItems.map((item) => {
@@ -183,60 +193,76 @@ export function ReturnRequestForm({ orderId, items }: Props) {
             reasonCode: "Other",
             note: "",
           };
+          const imageUrl = resolveImageUrl(item.mainImageUrl);
 
           return (
-            <div key={itemId} className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
-              <label className="flex items-start gap-3">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={state.selected}
-                  onChange={(e) => toggleLine(itemId, e.target.checked)}
-                />
-                <span className="text-sm text-slate-200">
-                  {item.productNameSnapshot || item.skuSnapshot} (kupiono: {item.quantity})
-                </span>
-              </label>
-
-              {state.selected && (
-                <div className="mt-3 grid gap-3 md:grid-cols-3">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={item.quantity}
-                    value={state.quantity}
-                    onChange={(e) => updateLine(itemId, { quantity: Number(e.target.value) || 1 })}
-                    placeholder="Ilość"
-                  />
-
-                  <select
-                    className="h-10 rounded-md border border-input bg-card/60 px-3 text-sm text-slate-200"
-                    value={state.reasonCode}
-                    onChange={(e) => updateLine(itemId, { reasonCode: e.target.value })}
-                  >
-                    {reasonOptions.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-
-                  <Input
-                    value={state.note}
-                    onChange={(e) => updateLine(itemId, { note: e.target.value })}
-                    placeholder="Notatka do pozycji (opcjonalnie)"
-                  />
+            <div key={itemId} className="rounded-2xl border border-zinc-200 bg-white p-4 transition-colors duration-200 hover:border-lime-500">
+              <div className="grid gap-3 md:grid-cols-[96px_1fr]">
+                <div className="h-24 w-24 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 transition-colors duration-200 hover:border-orange-400">
+                  {imageUrl ? (
+                    <img src={imageUrl} alt={item.productNameSnapshot ?? item.skuSnapshot} className="h-full w-full object-cover" />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-xs text-zinc-400">Brak zdjęcia</div>
+                  )}
                 </div>
-              )}
+
+                <div>
+                  <label className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={state.selected}
+                      onChange={(e) => toggleLine(itemId, e.target.checked)}
+                    />
+                    <span className="text-sm text-zinc-700">
+                      {item.productNameSnapshot || item.skuSnapshot} (kupiono: {item.quantity})
+                    </span>
+                  </label>
+
+                  {state.selected && (
+                    <div className="mt-3 grid gap-3 md:grid-cols-[auto_1fr_1fr] md:items-center">
+                      <div className="flex items-center gap-2">
+                        <Button type="button" variant="secondary" size="sm" onClick={() => changeQuantity(itemId, state.quantity, -1, item.quantity)}>-</Button>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={item.quantity}
+                          value={state.quantity}
+                          onChange={(e) => updateLine(itemId, { quantity: Math.max(1, Math.min(item.quantity, Number(e.target.value) || 1)) })}
+                          className="w-20 text-center"
+                        />
+                        <Button type="button" variant="secondary" size="sm" onClick={() => changeQuantity(itemId, state.quantity, 1, item.quantity)}>+</Button>
+                      </div>
+
+                      <select
+                        className="h-10 rounded-md border border-input bg-white px-3 text-sm text-zinc-700 transition-colors duration-200 hover:border-orange-400"
+                        value={state.reasonCode}
+                        onChange={(e) => updateLine(itemId, { reasonCode: e.target.value })}
+                      >
+                        {reasonOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      <Input
+                        value={state.note}
+                        onChange={(e) => updateLine(itemId, { note: e.target.value })}
+                        placeholder="Notatka do pozycji (opcjonalnie)"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           );
         })}
       </div>
 
-      <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ogólny powód zwrotu" />
       <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Komentarz (opcjonalnie)" />
 
-      {message && <p className="text-sm text-slate-300">{message}</p>}
+      {message && <p className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-700 hover:border-orange-400">{message}</p>}
 
       <div className="flex flex-wrap gap-3">
         <Button onClick={onSubmit} disabled={busy}>

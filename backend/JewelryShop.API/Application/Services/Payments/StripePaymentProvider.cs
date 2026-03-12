@@ -51,11 +51,11 @@ public sealed class StripePaymentProvider : IPaymentProvider
 
             var available = inventory?.Quantity ?? 0;
 
-                var reservedElsewhere = await _db.OrderStockReservations
-                    .Where(r => r.ProductVariantId == item.ProductVariantId
-                                && r.Status == StockReservationStatus.Reserved
-                                && r.OrderId != order.Id)
-                    .SumAsync(r => (int?)r.Quantity) ?? 0;
+            var reservedElsewhere = await _db.OrderStockReservations
+                .Where(r => r.ProductVariantId == item.ProductVariantId
+                            && r.Status == StockReservationStatus.Reserved
+                            && r.OrderId != order.Id)
+                .SumAsync(r => (int?)r.Quantity) ?? 0;
 
             var effectiveAvailable = available - reservedElsewhere;
             if (effectiveAvailable < item.Quantity)
@@ -387,5 +387,40 @@ public sealed class StripePaymentProvider : IPaymentProvider
 
         cart.UpdatedAt = DateTime.UtcNow;
         // NIE robimy tu SaveChanges — zapis jest kontrolowany przez webhook (transakcja)
+    }
+
+    public async Task<RefundPaymentResponse> RefundAsync(RefundPaymentRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ProviderPaymentId))
+            throw new ArgumentException("ProviderPaymentId is required.");
+
+        if (request.Amount <= 0)
+            throw new ArgumentException("Refund amount must be greater than zero.");
+
+        var service = new RefundService();
+
+        var createOptions = new RefundCreateOptions
+        {
+            PaymentIntent = request.ProviderPaymentId,
+            Amount = (long)Math.Round(request.Amount * 100m, MidpointRounding.AwayFromZero),
+            Reason = request.Reason switch
+            {
+                "fraudulent" => "fraudulent",
+                "duplicate" => "duplicate",
+                _ => "requested_by_customer"
+            },
+            Metadata = request.Metadata
+        };
+
+        var refund = await service.CreateAsync(createOptions);
+
+        return new RefundPaymentResponse
+        {
+            RefundId = refund.Id,
+            ProviderPaymentId = request.ProviderPaymentId,
+            Status = refund.Status ?? "unknown",
+            Amount = Convert.ToDecimal(refund.Amount) / 100m,
+            Currency = (refund.Currency ?? request.Currency).ToUpperInvariant()
+        };
     }
 }

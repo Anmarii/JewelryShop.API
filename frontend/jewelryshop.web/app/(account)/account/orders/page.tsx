@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,6 @@ export default function OrdersPage() {
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [orderActionErrors, setOrderActionErrors] = useState<Record<string, string>>({});
 
-  const router = useRouter();
   const loginHref = useMemo(() => `/account/login?redirect=${encodeURIComponent("/account/orders")}`, []);
 
   useEffect(() => {
@@ -54,45 +52,6 @@ export default function OrdersPage() {
   }, []);
 
 
-  function getReturnValidationMessage(order: MyOrderListItemDto) {
-    if (order.paymentStatus !== "Paid" && order.paymentStatus !== "PartiallyRefunded") {
-      return "Nie można zgłosić zwrotu dla zamówienia bez zrealizowanej płatności.";
-    }
-
-    if (!order.paidAt) {
-      return "Nie można zgłosić zwrotu, ponieważ płatność nie została jeszcze zaksięgowana.";
-    }
-
-    const paidAt = new Date(order.paidAt);
-    if (Number.isNaN(paidAt.getTime())) {
-      return "Nie można zgłosić zwrotu dla tego zamówienia.";
-    }
-
-    const returnWindowEndsAt = new Date(paidAt);
-    returnWindowEndsAt.setDate(returnWindowEndsAt.getDate() + 30);
-
-    if (new Date() > returnWindowEndsAt) {
-      return "Termin zwrotu minął. Zwrot można zgłosić do 30 dni od opłacenia zamówienia.";
-    }
-
-    return null;
-  }
-
-  function onStartReturn(order: MyOrderListItemDto) {
-    const validationMessage = getReturnValidationMessage(order);
-    if (validationMessage) {
-      setOrderActionErrors((prev) => ({ ...prev, [order.id]: validationMessage }));
-      return;
-    }
-
-    setOrderActionErrors((prev) => {
-      const next = { ...prev };
-      delete next[order.id];
-      return next;
-    });
-
-    router.push(`/account/orders/${order.id}/return`);
-  }
   async function onRetryPayment(orderId: string) {
     setBusyOrderId(orderId);
     setError(null);
@@ -152,7 +111,27 @@ export default function OrdersPage() {
         <div className="space-y-4">
           {items.map((order) => (
             <Card key={order.id} className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
-              <div className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr_auto] md:items-center">
+              <div className="grid gap-3 md:grid-cols-[72px_1.2fr_1fr_1fr_auto] md:items-center">
+                <div>
+                  <div className="relative h-[72px] w-[72px] overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
+                    {order.firstItemImageUrl ? (
+                      <img
+                        src={order.firstItemImageUrl}
+                        alt={`Miniatura zamówienia ${order.orderNumber}`}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs text-zinc-400">Brak zdjęcia</div>
+                    )}
+                  </div>
+                  {(order.status === "Cancelled" || order.fulfillmentStatus === "Cancelled") && (
+                    <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
+                      Zamówienie zostało anulowane.
+                    </p>
+                  )}
+                </div>
+
                 <div>
                   <p className="font-semibold text-zinc-900">{order.orderNumber}</p>
                   <p className="text-sm text-zinc-500">{formatDate(order.createdAt)}</p>
@@ -173,7 +152,6 @@ export default function OrdersPage() {
                   <div className="flex flex-wrap gap-2">
                     {order.canRetryPayment && <Button size="sm" onClick={() => onRetryPayment(order.id)} disabled={busyOrderId === order.id}>Ponów płatność</Button>}
                     {order.canCancel && <Button size="sm" variant="secondary" onClick={() => onCancelOrder(order.id)} disabled={busyOrderId === order.id}>Anuluj</Button>}
-                    <Button size="sm" variant="outline" onClick={() => onStartReturn(order)}>Zgłoś zwrot</Button>
                   </div>
                 </div>
             </Card>

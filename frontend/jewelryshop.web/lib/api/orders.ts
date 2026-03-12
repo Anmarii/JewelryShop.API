@@ -98,6 +98,7 @@ export type MyOrderListItemDto = {
   paidAt?: string | null;
   trackingNumber?: string | null;
   trackingUrl?: string | null;
+  firstItemImageUrl?: string | null;
   canRetryPayment?: boolean;
   canCancel?: boolean;
 };

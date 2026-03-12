@@ -75,6 +75,44 @@ public class MeController : ControllerBase
         return Ok(MapProfile(user));
     }
 
+
+    [HttpDelete]
+    [Authorize]
+    public async Task<IActionResult> DeleteAccount()
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId.Value);
+        if (user is null) return Unauthorized();
+
+        var orders = await _db.Orders.Where(o => o.UserId == userId.Value).ToListAsync();
+        foreach (var order in orders)
+        {
+            order.UserId = null;
+            order.UpdatedAt = DateTime.UtcNow;
+        }
+
+        var returns = await _db.ReturnRequests.Where(r => r.UserId == userId.Value).ToListAsync();
+        foreach (var item in returns)
+        {
+            item.UserId = null;
+            item.UpdatedAt = DateTime.UtcNow;
+        }
+
+        var carts = await _db.Carts.Where(c => c.UserId == userId.Value).ToListAsync();
+        foreach (var cart in carts)
+        {
+            cart.UserId = null;
+            cart.UpdatedAt = DateTime.UtcNow;
+        }
+
+        _db.Users.Remove(user);
+        await _db.SaveChangesAsync();
+
+        return NoContent();
+    }
+
     [HttpPut("default-address")]
     [Authorize]
     public async Task<IActionResult> UpsertDefaultAddress([FromBody] OrderAddressDto request)

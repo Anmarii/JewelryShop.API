@@ -6,7 +6,7 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { login, saveAccessToken, type UserRole } from "@/lib/api/auth";
+import { clearAccessToken, getAuthMe, login, saveAccessToken, type UserRole } from "@/lib/api/auth";
 
 function getDefaultHomeByRole(role: UserRole) {
   return role === "Admin" ? "/admin" : "/account";
@@ -15,7 +15,10 @@ function getDefaultHomeByRole(role: UserRole) {
 function getSafeRedirect(rawRedirect: string | null, role: UserRole) {
   if (!rawRedirect) return getDefaultHomeByRole(role);
   if (!rawRedirect.startsWith("/")) return getDefaultHomeByRole(role);
+
   if (role === "Customer" && rawRedirect.startsWith("/admin")) return "/account";
+  if (role === "Admin" && rawRedirect.startsWith("/account")) return "/admin";
+
   return rawRedirect;
 }
 
@@ -38,9 +41,24 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
+      clearAccessToken();
       const user = await login({ email: email.trim().toLowerCase(), password, rememberMe: true });
       saveAccessToken(user.accessToken);
-      router.replace(getSafeRedirect(redirectTo, user.role));
+
+      let resolvedRole = user.role;
+    try {
+      const me = await getAuthMe();
+      console.log("AUTH ME:", me);
+      resolvedRole = me.role;
+    } catch (err) {
+      console.log("AUTH ME ERROR:", err);
+    }
+
+    const target = getSafeRedirect(redirectTo, resolvedRole);
+    console.log("RESOLVED ROLE:", resolvedRole);
+    console.log("REDIRECT TARGET:", target);
+
+      router.replace(getSafeRedirect(redirectTo, resolvedRole));
       router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Nie udało się zalogować.");

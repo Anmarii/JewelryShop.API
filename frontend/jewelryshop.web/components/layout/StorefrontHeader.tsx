@@ -2,15 +2,77 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Menu, User } from "lucide-react";
 
 import { CartNavLink } from "@/components/layout/CartNavLink";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { clearAccessToken, logout } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
+import { getMeProfile } from "@/lib/api/me";
+import { getAuthChangedEventName } from "@/lib/auth/accessToken";
+
+const customerAccountLinks = [
+  { href: "/account", label: "Panel klienta" },
+  { href: "/account/orders", label: "Moje zamówienia" },
+  { href: "/account/returns", label: "Moje zwroty" },
+  { href: "/account/messages", label: "Wiadomości" },
+  { href: "/account/points", label: "Moje punkty" },
+];
 
 export function StorefrontHeader() {
   const [open, setOpen] = React.useState(false);
+  const [loggingOut, setLoggingOut] = React.useState(false);
+  const [authRole, setAuthRole] = React.useState<"Admin" | "Customer" | null>(null);
+  const router = useRouter();
   const close = () => setOpen(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    async function syncRole() {
+      try {
+        const me = await getMeProfile();
+        if (!cancelled) setAuthRole(me.role === "Admin" ? "Admin" : "Customer");
+      } catch (e: unknown) {
+        if (!cancelled) {
+          if (e instanceof ApiError && e.status === 401) setAuthRole(null);
+          else setAuthRole(null);
+        }
+      }
+    }
+
+    void syncRole();
+
+    const authEvent = getAuthChangedEventName();
+    const onAuthChange = () => { void syncRole(); };
+    window.addEventListener(authEvent, onAuthChange);
+    window.addEventListener("storage", onAuthChange);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(authEvent, onAuthChange);
+      window.removeEventListener("storage", onAuthChange);
+    };
+  }, []);
+
+  const accountHref = authRole === "Admin" ? "/admin" : "/account";
+
+  async function onLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+
+    try {
+      await logout();
+      clearAccessToken();
+      router.push("/account/login");
+      router.refresh();
+      close();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/80 bg-white/95 backdrop-blur-xl">
@@ -33,7 +95,43 @@ export function StorefrontHeader() {
           <Link href="/products" className="transition hover:text-foreground">Nowości</Link>
           <Link href="/products" className="transition hover:text-foreground">Kampanie</Link>
           <CartNavLink />
-          <Link href="/account" className="inline-flex items-center gap-1.5 transition hover:text-foreground"><User className="h-4 w-4" /> Konto</Link>
+
+          <div className="group relative">
+            <Link href={accountHref} className="inline-flex items-center gap-1.5 transition hover:text-foreground">
+              <User className="h-4 w-4" /> Konto
+            </Link>
+
+            <div className="invisible absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-zinc-200 bg-white p-2 opacity-0 shadow-lg transition-all group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+              {authRole ? (
+                <>
+                  <nav className="space-y-1">
+                    {customerAccountLinks.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className="block rounded-lg px-3 py-2 text-sm text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900"
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </nav>
+                  <div className="my-2 h-px bg-zinc-200" />
+                  <button
+                    type="button"
+                    onClick={() => void onLogout()}
+                    disabled={loggingOut}
+                    className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-lime-700 transition hover:bg-lime-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {loggingOut ? "Wylogowywanie..." : "Wyloguj"}
+                  </button>
+                </>
+              ) : (
+                <Link href="/account/login" className="block rounded-lg bg-lime-600 px-3 py-2 text-center text-sm font-medium text-white transition hover:bg-lime-700">
+                  Zaloguj się
+                </Link>
+              )}
+            </div>
+          </div>
         </nav>
 
         <div className="flex items-center gap-3">
@@ -41,9 +139,6 @@ export function StorefrontHeader() {
             <Link href="/account/login" className="text-sm text-muted-foreground transition hover:text-foreground">
               Zaloguj się
             </Link>
-            <Button className="rounded-full bg-accent px-5 text-accent-foreground hover:bg-accent/90" asChild>
-              <Link href="/products">Kup teraz</Link>
-            </Button>
           </div>
 
           <div className="md:hidden">
@@ -66,7 +161,7 @@ export function StorefrontHeader() {
                   <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Nowości</Link>
                   <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Kampanie</Link>
                   <div onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><CartNavLink showPreview={false} /></div>
-                  <Link href="/account" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><span className="inline-flex items-center gap-1.5"><User className="h-4 w-4" /> Konto</span></Link>
+                  <Link href={accountHref} onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><span className="inline-flex items-center gap-1.5"><User className="h-4 w-4" /> Konto</span></Link>
 
                   <div className="my-2 h-px bg-border" />
 
@@ -74,9 +169,6 @@ export function StorefrontHeader() {
                     Zaloguj się
                   </Link>
 
-                  <Button className="mt-2 rounded-full bg-accent text-accent-foreground hover:bg-accent/90" asChild onClick={close}>
-                    <Link href="/products">Kup teraz</Link>
-                  </Button>
                 </nav>
               </SheetContent>
             </Sheet>

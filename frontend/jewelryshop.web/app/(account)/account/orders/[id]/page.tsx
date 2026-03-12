@@ -27,6 +27,7 @@ export default function AccountOrderDetailsPage() {
   const [order, setOrder] = useState<OrderDetailsDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function load(id: string) {
@@ -82,6 +83,7 @@ export default function AccountOrderDetailsPage() {
     if (!orderId) return;
     setBusy(true);
     setActionError(null);
+    setActionSuccess(null);
     try {
       const payment = await retryOrderPayment(orderId, "Stripe");
       window.location.href = payment.redirectUrl;
@@ -99,9 +101,11 @@ export default function AccountOrderDetailsPage() {
     if (!orderId) return;
     setBusy(true);
     setActionError(null);
+    setActionSuccess(null);
     try {
       await cancelOrder(orderId);
       await load(orderId);
+      setActionSuccess("Zamówienie zostało anulowane.");
     } catch (e: unknown) {
       setActionError(e instanceof Error ? e.message : "Nie udało się anulować zamówienia.");
     } finally {
@@ -113,6 +117,8 @@ export default function AccountOrderDetailsPage() {
   if (!order) return <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Ładowanie…</Card>;
 
   const latestShipment = order.shipments[0];
+  const isPaidForReturn = order.paymentStatus === "Paid" || order.paymentStatus === "PartiallyRefunded";
+  const isCancelledOrder = order.status === "Cancelled" || order.fulfillmentStatus === "Cancelled";
 
   return (
     <section className="space-y-6">
@@ -140,13 +146,18 @@ export default function AccountOrderDetailsPage() {
             <div className="flex flex-wrap gap-3">
               {order.canRetryPayment && <Button onClick={onRetryPayment} disabled={busy}>Ponów płatność</Button>}
               {order.canCancel && <Button variant="secondary" onClick={onCancelOrder} disabled={busy}>Anuluj</Button>}
-              <Button variant="outline" onClick={onStartReturn} disabled={busy}>Zgłoś zwrot</Button>
+              {isPaidForReturn && <Button variant="outline" onClick={onStartReturn} disabled={busy}>Zgłoś zwrot</Button>}
             </div>
           </div>
         </Card>
 
         <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
           <h3 className="text-3xl font-bold text-zinc-900">Podsumowanie</h3>
+          {(actionSuccess || isCancelledOrder) && (
+            <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              {actionSuccess || "Zamówienie zostało anulowane."}
+            </p>
+          )}
           <div className="mt-4 space-y-2 text-zinc-700">
             <div className="flex justify-between"><span>Produkty</span><span>{formatMoney(order.subtotalAmount)}</span></div>
             <div className="flex justify-between"><span>Dostawa</span><span>{formatMoney(order.shippingAmount)}</span></div>
