@@ -24,6 +24,8 @@ public class ReturnRequestListItemDto
     public required string RefundStatus { get; init; }
     public decimal EstimatedRefundAmount { get; init; }
     public decimal? FinalRefundAmount { get; init; }
+    public string? ProviderRefundId { get; init; }
+    public string? ProviderRefundStatus { get; init; }
     public DateTime RequestedAt { get; init; }
 }
 
@@ -39,6 +41,8 @@ public class ReturnRequestDetailsDto
     public string Currency { get; init; } = "EUR";
     public decimal EstimatedRefundAmount { get; init; }
     public decimal? FinalRefundAmount { get; init; }
+    public string? ProviderRefundId { get; init; }
+    public string? ProviderRefundStatus { get; init; }
     public DateTime RequestedAt { get; init; }
     public DateTime? ApprovedAt { get; init; }
     public DateTime? ReceivedAt { get; init; }

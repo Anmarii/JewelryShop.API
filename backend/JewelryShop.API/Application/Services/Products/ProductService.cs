@@ -1,4 +1,5 @@
 ﻿using JewelryShop.API.Application.DTOs.Common;
+using JewelryShop.API.Application.DTOs.Collections;
 using JewelryShop.API.Application.DTOs.Products;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
@@ -107,6 +108,306 @@ public class ProductService : IProductService
                 SortOrder = c.SortOrder
             })
             .ToListAsync();
+    }
+
+    public async Task<CollectionDetailsResponse?> GetCollectionBySlugAsync(string slug)
+    {
+        if (string.IsNullOrWhiteSpace(slug))
+            return null;
+
+        var normalizedSlug = slug.Trim().ToLowerInvariant();
+
+        var entity = await _db.Collections
+            .AsNoTracking()
+            .Include(c => c.Sections)
+            .Include(c => c.Media)
+            .Include(c => c.ProductCollections)
+                .ThenInclude(pc => pc.Product)
+                    .ThenInclude(p => p.Images)
+            .Include(c => c.ProductCollections)
+                .ThenInclude(pc => pc.Product)
+                    .ThenInclude(p => p.Variants)
+                        .ThenInclude(v => v.InventoryItem)
+            .FirstOrDefaultAsync(c => c.IsActive && c.Slug == normalizedSlug);
+
+        if (entity is null)
+            return null;
+
+
+        return MapCollectionToDetails(entity);
+    }
+
+    public async Task<CollectionDetailsResponse?> GetCollectionByIdAsync(Guid id)
+    {
+        var entity = await _db.Collections
+            .AsNoTracking()
+            .Include(c => c.Sections)
+            .Include(c => c.Media)
+            .Include(c => c.ProductCollections)
+                .ThenInclude(pc => pc.Product)
+                    .ThenInclude(p => p.Images)
+            .Include(c => c.ProductCollections)
+                .ThenInclude(pc => pc.Product)
+                    .ThenInclude(p => p.Variants)
+                        .ThenInclude(v => v.InventoryItem)
+            .FirstOrDefaultAsync(c => c.Id == id);
+
+        if (entity is null)
+            return null;
+
+        return MapCollectionToDetails(entity);
+    }
+
+    public async Task<CollectionDetailsResponse> CreateCollectionAsync(CreateCollectionRequest request)
+    {
+        var slugSource = string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug;
+        var slug = await GenerateUniqueCollectionSlugAsync(slugSource!);
+
+        var entity = new Collection
+        {
+            Id = Guid.NewGuid(),
+            Name = request.Name.Trim(),
+            Slug = slug,
+            Description = request.Description?.Trim(),
+            HeroTitle = request.HeroTitle?.Trim(),
+            HeroSubtitle = request.HeroSubtitle?.Trim(),
+            HeroImageUrl = request.HeroImageUrl?.Trim(),
+            HeroPrimaryCtaLabel = request.HeroPrimaryCtaLabel?.Trim(),
+            HeroPrimaryCtaUrl = request.HeroPrimaryCtaUrl?.Trim(),
+            HeroSecondaryCtaLabel = request.HeroSecondaryCtaLabel?.Trim(),
+            HeroSecondaryCtaUrl = request.HeroSecondaryCtaUrl?.Trim(),
+            IntroTitle = request.IntroTitle?.Trim(),
+            IntroText = request.IntroText?.Trim(),
+            SeoTitle = request.SeoTitle?.Trim(),
+            SeoDescription = request.SeoDescription?.Trim(),
+            IsActive = request.IsActive,
+            SortOrder = request.SortOrder,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.Collections.Add(entity);
+        await _db.SaveChangesAsync();
+
+        return (await GetCollectionByIdAsync(entity.Id))!;
+    }
+
+    public async Task<CollectionDetailsResponse?> UpdateCollectionAsync(Guid id, UpdateCollectionRequest request)
+    {
+        var entity = await _db.Collections.FirstOrDefaultAsync(c => c.Id == id);
+        if (entity is null)
+            return null;
+
+        entity.Name = request.Name.Trim();
+
+        var requestedSlug = string.IsNullOrWhiteSpace(request.Slug) ? entity.Name : request.Slug!;
+        var normalizedSlug = SlugGenerator.Generate(requestedSlug);
+        if (!string.Equals(entity.Slug, normalizedSlug, StringComparison.OrdinalIgnoreCase))
+        {
+            entity.Slug = await GenerateUniqueCollectionSlugAsync(requestedSlug, entity.Id);
+        }
+
+        entity.Description = request.Description?.Trim();
+        entity.HeroTitle = request.HeroTitle?.Trim();
+        entity.HeroSubtitle = request.HeroSubtitle?.Trim();
+        entity.HeroImageUrl = request.HeroImageUrl?.Trim();
+        entity.HeroPrimaryCtaLabel = request.HeroPrimaryCtaLabel?.Trim();
+        entity.HeroPrimaryCtaUrl = request.HeroPrimaryCtaUrl?.Trim();
+        entity.HeroSecondaryCtaLabel = request.HeroSecondaryCtaLabel?.Trim();
+        entity.HeroSecondaryCtaUrl = request.HeroSecondaryCtaUrl?.Trim();
+        entity.IntroTitle = request.IntroTitle?.Trim();
+        entity.IntroText = request.IntroText?.Trim();
+        entity.SeoTitle = request.SeoTitle?.Trim();
+        entity.SeoDescription = request.SeoDescription?.Trim();
+        entity.IsActive = request.IsActive;
+        entity.SortOrder = request.SortOrder;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return await GetCollectionByIdAsync(id);
+    }
+
+    public async Task<bool> DeleteCollectionAsync(Guid id)
+    {
+        var entity = await _db.Collections.FirstOrDefaultAsync(c => c.Id == id);
+        if (entity is null)
+            return false;
+
+        _db.Collections.Remove(entity);
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<CollectionDetailsResponse?> ReplaceCollectionProductsAsync(Guid id, ReplaceCollectionProductsRequest request)
+    {
+        var entity = await _db.Collections.Include(c => c.ProductCollections).FirstOrDefaultAsync(c => c.Id == id);
+        if (entity is null)
+            return null;
+
+        var productIds = request.Products.Select(x => x.ProductId).Distinct().ToList();
+        var existingProductsCount = await _db.Products.CountAsync(p => productIds.Contains(p.Id));
+        if (existingProductsCount != productIds.Count)
+            throw new InvalidOperationException("One or more products do not exist.");
+
+        _db.ProductCollections.RemoveRange(entity.ProductCollections);
+
+        var newLinks = request.Products.Select(x => new ProductCollection
+        {
+            ProductId = x.ProductId,
+            CollectionId = entity.Id,
+            SortOrder = x.SortOrder
+        });
+
+        _db.ProductCollections.AddRange(newLinks);
+        entity.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return await GetCollectionByIdAsync(id);
+    }
+
+    public async Task<CollectionDetailsResponse?> ReplaceCollectionSectionsAsync(Guid id, ReplaceCollectionSectionsRequest request)
+    {
+        var entity = await _db.Collections.Include(c => c.Sections).FirstOrDefaultAsync(c => c.Id == id);
+        if (entity is null)
+            return null;
+
+        _db.CollectionSections.RemoveRange(entity.Sections);
+
+        var items = request.Sections.Select(x => new CollectionSection
+        {
+            Id = Guid.NewGuid(),
+            CollectionId = id,
+            Title = x.Title.Trim(),
+            Content = x.Content.Trim(),
+            ImageUrl = x.ImageUrl?.Trim(),
+            Layout = string.IsNullOrWhiteSpace(x.Layout) ? "image-left" : x.Layout.Trim(),
+            SortOrder = x.SortOrder,
+            CreatedAt = DateTime.UtcNow
+        });
+
+        _db.CollectionSections.AddRange(items);
+        entity.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return await GetCollectionByIdAsync(id);
+    }
+
+    public async Task<CollectionDetailsResponse?> ReplaceCollectionMediaAsync(Guid id, ReplaceCollectionMediaRequest request)
+    {
+        var entity = await _db.Collections.Include(c => c.Media).FirstOrDefaultAsync(c => c.Id == id);
+        if (entity is null)
+            return null;
+
+        _db.CollectionMedia.RemoveRange(entity.Media);
+
+        var items = request.Media.Select(x => new CollectionMedia
+        {
+            Id = Guid.NewGuid(),
+            CollectionId = id,
+            ImageUrl = x.ImageUrl.Trim(),
+            AltText = x.AltText?.Trim(),
+            Caption = x.Caption?.Trim(),
+            SortOrder = x.SortOrder,
+            CreatedAt = DateTime.UtcNow
+        });
+
+        _db.CollectionMedia.AddRange(items);
+        entity.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return await GetCollectionByIdAsync(id);
+    }
+
+    private static CollectionDetailsResponse MapCollectionToDetails(Collection entity)
+    {
+        var sections = entity.Sections
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.CreatedAt)
+            .Select(x => new CollectionSectionResponse
+            {
+                Id = x.Id,
+                Title = x.Title,
+                Content = x.Content,
+                ImageUrl = x.ImageUrl,
+                Layout = x.Layout,
+                SortOrder = x.SortOrder
+            })
+            .ToList();
+
+        var gallery = entity.Media
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.CreatedAt)
+            .Select(x => new CollectionMediaResponse
+            {
+                Id = x.Id,
+                ImageUrl = x.ImageUrl,
+                AltText = x.AltText,
+                Caption = x.Caption,
+                SortOrder = x.SortOrder
+            })
+            .ToList();
+
+        var products = entity.ProductCollections
+            .OrderBy(x => x.SortOrder)
+            .ThenBy(x => x.Product.Name)
+            .Select(x =>
+            {
+                var variants = x.Product.Variants;
+
+                return new CollectionProductResponse
+                {
+                    Id = x.Product.Id,
+                    Name = x.Product.Name,
+                    Slug = x.Product.Slug,
+                    Description = x.Product.Description,
+                    MainImageUrl = x.Product.Images
+                        .OrderByDescending(i => i.IsMain)
+                        .ThenBy(i => i.SortOrder)
+                        .Select(i => i.Url)
+                        .FirstOrDefault(),
+                    MinPrice = variants.Select(v => (decimal?)v.Price).Min() ?? 0m,
+                    MaxPrice = variants.Select(v => (decimal?)v.Price).Max() ?? 0m,
+                    TotalQuantity = variants.Select(v => (int?)(v.InventoryItem != null ? v.InventoryItem.Quantity : 0)).Sum() ?? 0,
+                    SortOrder = x.SortOrder
+                };
+            })
+            .ToList();
+
+        return new CollectionDetailsResponse
+        {
+            Id = entity.Id,
+            Name = entity.Name,
+            Slug = entity.Slug,
+            Description = entity.Description,
+            HeroTitle = entity.HeroTitle,
+            HeroSubtitle = entity.HeroSubtitle,
+            HeroImageUrl = entity.HeroImageUrl,
+            HeroPrimaryCtaLabel = entity.HeroPrimaryCtaLabel,
+            HeroPrimaryCtaUrl = entity.HeroPrimaryCtaUrl,
+            HeroSecondaryCtaLabel = entity.HeroSecondaryCtaLabel,
+            HeroSecondaryCtaUrl = entity.HeroSecondaryCtaUrl,
+            IntroTitle = entity.IntroTitle,
+            IntroText = entity.IntroText,
+            SeoTitle = entity.SeoTitle,
+            SeoDescription = entity.SeoDescription,
+            Sections = sections,
+            Gallery = gallery,
+            Products = products
+        };
+    }
+
+    private async Task<string> GenerateUniqueCollectionSlugAsync(string source, Guid? excludeId = null)
+    {
+        var baseSlug = SlugGenerator.Generate(source);
+        var slug = baseSlug;
+        var suffix = 2;
+
+        while (await _db.Collections.AnyAsync(c => c.Slug == slug && (!excludeId.HasValue || c.Id != excludeId.Value)))
+        {
+            slug = $"{baseSlug}-{suffix}";
+            suffix++;
+        }
+
+        return slug;
     }
 
     // =========================

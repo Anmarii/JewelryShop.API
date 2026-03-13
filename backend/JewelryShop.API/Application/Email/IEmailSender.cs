@@ -7,4 +7,12 @@ public interface IEmailSender
         Guid orderId,
         string publicToken,
         CancellationToken ct = default);
+
+    Task SendRefundSucceededAsync(
+        string toEmail,
+        Guid orderId,
+        Guid returnRequestId,
+        decimal amount,
+        string currency,
+        CancellationToken ct = default);
 }

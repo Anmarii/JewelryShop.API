@@ -88,6 +88,36 @@ public sealed class SmtpEmailSender : IEmailSender
         await smtp.DisconnectAsync(true, ct);
     }
 
+    public async Task SendRefundSucceededAsync(string toEmail, Guid orderId, Guid returnRequestId, decimal amount, string currency, CancellationToken ct = default)
+    {
+        var frontendBaseUrl = (_cfg["Payments:FrontendBaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+        var orderUrl = $"{frontendBaseUrl}/orders/{orderId}";
+        var returnsUrl = $"{frontendBaseUrl}/account/returns/{returnRequestId}";
+
+        var msg = new MimeMessage();
+        msg.From.Add(new MailboxAddress(_opt.FromName, _opt.FromEmail));
+        msg.To.Add(MailboxAddress.Parse(toEmail));
+        msg.Subject = $"Zwrot środków zrealizowany ({FormatMoney(amount, currency)})";
+
+        var plainText = $"Twoje środki zostały zwrócone.\n\nKwota: {FormatMoney(amount, currency)}\nZamówienie: {orderUrl}\nZwrot: {returnsUrl}\n";
+        var htmlBody = $"<div style=\"font-family:Arial,sans-serif;color:#111;line-height:1.5\"><h2>Zwrot środków został zrealizowany</h2><p><strong>Kwota:</strong> {WebUtility.HtmlEncode(FormatMoney(amount, currency))}</p><p><a href=\"{WebUtility.HtmlEncode(orderUrl)}\">Szczegóły zamówienia</a></p><p><a href=\"{WebUtility.HtmlEncode(returnsUrl)}\">Szczegóły zwrotu</a></p></div>";
+
+        msg.Body = new BodyBuilder
+        {
+            TextBody = plainText,
+            HtmlBody = htmlBody
+        }.ToMessageBody();
+
+        using var smtp = new SmtpClient();
+        await smtp.ConnectAsync(_opt.SmtpHost, _opt.SmtpPort, SecureSocketOptions.None, ct);
+
+        if (!string.IsNullOrWhiteSpace(_opt.User))
+            await smtp.AuthenticateAsync(_opt.User, _opt.Password, ct);
+
+        await smtp.SendAsync(msg, ct);
+        await smtp.DisconnectAsync(true, ct);
+    }
+
     private static string BuildPlainTextBody(Order? order, IReadOnlyList<OrderItem> orderItems, string orderUrl, string setPasswordUrl)
     {
         var sb = new StringBuilder();

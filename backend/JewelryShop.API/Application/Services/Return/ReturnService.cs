@@ -1,8 +1,10 @@
 ﻿using System.Linq.Expressions;
 using JewelryShop.API.Application.DTOs.Common;
+using JewelryShop.API.Application.DTOs.Payments;
 using JewelryShop.API.Application.DTOs.Returns;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
+using JewelryShop.API.Application.Services.Payments;
 using Microsoft.EntityFrameworkCore;
 
 namespace JewelryShop.API.Application.Services.Returns;
@@ -10,10 +12,12 @@ namespace JewelryShop.API.Application.Services.Returns;
 public class ReturnService : IReturnService
 {
     private readonly AppDbContext _db;
+    private readonly IPaymentProviderResolver _paymentProviderResolver;
 
-    public ReturnService(AppDbContext db)
+    public ReturnService(AppDbContext db, IPaymentProviderResolver paymentProviderResolver)
     {
         _db = db;
+        _paymentProviderResolver = paymentProviderResolver;
     }
 
     public async Task<ReturnRequestDetailsDto> CreateReturnRequestAsync(Guid userId, Guid orderId, CreateReturnRequestDto request)
@@ -231,22 +235,65 @@ public class ReturnService : IReturnService
 
     public async Task<ReturnRequestDetailsDto> TriggerRefundAsync(Guid returnId, TriggerRefundDto request, string actor)
     {
-        var entity = await _db.ReturnRequests.Include(r => r.Events).FirstOrDefaultAsync(r => r.Id == returnId)
+        var entity = await _db.ReturnRequests
+            .Include(r => r.Events)
+            .FirstOrDefaultAsync(r => r.Id == returnId)
             ?? throw new ReturnNotFoundException(returnId);
 
+        if (entity.RefundStatus is ReturnRefundStatus.Pending or ReturnRefundStatus.Full or ReturnRefundStatus.Partial)
+            throw new ReturnValidationException("Refund has already been requested or completed for this return.");
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(o => o.Id == entity.OrderId)
+            ?? throw new ReturnValidationException("Order for this return was not found.");
+
+        if (order.PaymentStatus is not (PaymentStatus.Paid or PaymentStatus.PartiallyRefunded))
+            throw new ReturnValidationException("Refund can be triggered only for paid orders.");
+
+        var payment = await _db.Payments
+            .AsNoTracking()
+            .Where(p => p.OrderId == entity.OrderId && p.Provider == PaymentProvider.Stripe)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        if (string.IsNullOrWhiteSpace(payment?.ProviderPaymentId))
+            throw new ReturnValidationException("Missing Stripe payment identifier for refund.");
+
+        var stripeProvider = _paymentProviderResolver.Resolve("stripe") as StripePaymentProvider
+            ?? throw new ReturnValidationException("Stripe payment provider is not available.");
+
         var amount = request.FinalRefundAmount ?? entity.FinalRefundAmount ?? entity.EstimatedRefundAmount;
+
+        if (amount <= 0)
+            throw new ReturnValidationException("Refund amount must be greater than zero.");
+
+        var refundResponse = await stripeProvider.RefundAsync(new RefundPaymentRequest
+        {
+            ProviderPaymentId = payment.ProviderPaymentId,
+            Amount = amount,
+            Currency = entity.Currency,
+            Reason = "requested_by_customer",
+            Metadata = new Dictionary<string, string>
+            {
+                ["orderId"] = entity.OrderId.ToString(),
+                ["returnRequestId"] = entity.Id.ToString()
+            }
+        });
+
         entity.FinalRefundAmount = amount;
-        entity.RefundStatus = amount < entity.EstimatedRefundAmount ? ReturnRefundStatus.Partial : ReturnRefundStatus.Full;
-        entity.Status = ReturnStatus.Completed;
-        entity.ClosedAt = DateTime.UtcNow;
+        entity.ProviderRefundId = refundResponse.RefundId;
+        entity.ProviderRefundStatus = refundResponse.Status;
+        entity.RefundStatus = ReturnRefundStatus.Pending;
+        entity.Status = ReturnStatus.Received;
         entity.UpdatedAt = DateTime.UtcNow;
 
         entity.Events.Add(new ReturnRequestEvent
         {
             Id = Guid.NewGuid(),
             ReturnRequestId = entity.Id,
-            Type = ReturnEventType.RefundCompleted,
-            Message = request.Comment?.Trim() ?? $"Refund completed with amount {amount:0.00} {entity.Currency}.",
+            Type = ReturnEventType.RefundRequested,
+            Message = request.Comment?.Trim() ?? $"Refund requested in Stripe. RefundId={refundResponse.RefundId}, amount={amount:0.00} {entity.Currency}.",
             Actor = actor,
             CreatedAt = DateTime.UtcNow,
         });
@@ -290,6 +337,8 @@ public class ReturnService : IReturnService
         RefundStatus = r.RefundStatus.ToString(),
         EstimatedRefundAmount = r.EstimatedRefundAmount,
         FinalRefundAmount = r.FinalRefundAmount,
+        ProviderRefundId = r.ProviderRefundId,
+        ProviderRefundStatus = r.ProviderRefundStatus,
         RequestedAt = r.RequestedAt,
     };
 
@@ -307,6 +356,8 @@ public class ReturnService : IReturnService
             Currency = r.Currency,
             EstimatedRefundAmount = r.EstimatedRefundAmount,
             FinalRefundAmount = r.FinalRefundAmount,
+            ProviderRefundId = r.ProviderRefundId,
+            ProviderRefundStatus = r.ProviderRefundStatus,
             RequestedAt = r.RequestedAt,
             ApprovedAt = r.ApprovedAt,
             ReceivedAt = r.ReceivedAt,

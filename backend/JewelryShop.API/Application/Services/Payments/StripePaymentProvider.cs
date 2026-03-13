@@ -179,7 +179,13 @@ public sealed class StripePaymentProvider : IPaymentProvider
         if (alreadyProcessed)
             return;
 
-        // Interesują nas realne “success” eventy
+        if (eventType is "refund.succeeded" or "refund.failed" or "charge.refunded")
+        {
+            await HandleRefundWebhookAsync(stripeEvent, eventId, eventType);
+            return;
+        }
+
+        // Interesują nas realne “success” eventy płatności
         if (eventType is not "checkout.session.completed" and not "payment_intent.succeeded")
         {
             _db.ProcessedWebhookEvents.Add(new ProcessedWebhookEvent
@@ -246,6 +252,11 @@ public sealed class StripePaymentProvider : IPaymentProvider
             if (paymentId != Guid.Empty)
             {
                 payment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == paymentId);
+            }
+
+            if (payment is not null)
+            {
+                payment.ProviderPaymentId = ExtractProviderPaymentId(stripeEvent);
             }
 
             // Jeśli order już Paid → tylko upewnij payment i koszyk, oznacz event jako processed
@@ -367,6 +378,201 @@ public sealed class StripePaymentProvider : IPaymentProvider
                 // W produkcji: log + retry/outbox. Na razie: mail po prostu nie poszedł.
             }
         }
+    }
+
+    private static string? ExtractProviderPaymentId(Event stripeEvent)
+    {
+        if (stripeEvent.Data.Object is PaymentIntent pi)
+            return pi.Id;
+
+        if (stripeEvent.Data.Object is Session session)
+            return session.PaymentIntentId;
+
+        return null;
+    }
+
+    private async Task HandleRefundWebhookAsync(Event stripeEvent, string eventId, string eventType)
+    {
+        var (refundId, providerPaymentId, providerStatus, amount, _, returnRequestId) = ExtractRefundData(stripeEvent, eventType);
+        var shouldSendRefundEmail = false;
+        Guid? completedReturnId = null;
+
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try
+        {
+            var entity = await _db.ReturnRequests
+                .Include(r => r.Events)
+                .FirstOrDefaultAsync(r =>
+                    (!string.IsNullOrWhiteSpace(refundId) && r.ProviderRefundId == refundId)
+                    || (returnRequestId.HasValue && r.Id == returnRequestId.Value));
+
+            if (entity is not null)
+            {
+                entity.ProviderRefundId ??= refundId;
+                entity.ProviderRefundStatus = providerStatus;
+                entity.UpdatedAt = DateTime.UtcNow;
+
+                if (eventType is "refund.succeeded" or "charge.refunded")
+                {
+                    var refundedAmount = amount ?? entity.FinalRefundAmount ?? entity.EstimatedRefundAmount;
+                    var wasAlreadyCompleted = entity.RefundStatus is ReturnRefundStatus.Full or ReturnRefundStatus.Partial;
+                    entity.FinalRefundAmount = refundedAmount;
+                    entity.RefundStatus = refundedAmount < entity.EstimatedRefundAmount ? ReturnRefundStatus.Partial : ReturnRefundStatus.Full;
+                    entity.Status = ReturnStatus.Completed;
+                    entity.ClosedAt ??= DateTime.UtcNow;
+
+                    if (!wasAlreadyCompleted)
+                    {
+                        entity.Events.Add(new ReturnRequestEvent
+                        {
+                            Id = Guid.NewGuid(),
+                            ReturnRequestId = entity.Id,
+                            Type = ReturnEventType.RefundCompleted,
+                            Message = $"Refund succeeded. RefundId={entity.ProviderRefundId}, status={providerStatus}.",
+                            Actor = "stripe-webhook",
+                            CreatedAt = DateTime.UtcNow,
+                        });
+                        shouldSendRefundEmail = true;
+                        completedReturnId = entity.Id;
+                    }
+
+                    var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == entity.OrderId);
+                    if (order is not null)
+                    {
+                        if (entity.RefundStatus == ReturnRefundStatus.Full)
+                            order.PaymentStatus = PaymentStatus.Refunded;
+                        else
+                            order.PaymentStatus = PaymentStatus.PartiallyRefunded;
+
+                        order.UpdatedAt = DateTime.UtcNow;
+                    }
+                }
+                else
+                {
+                    entity.RefundStatus = ReturnRefundStatus.Failed;
+                    entity.Events.Add(new ReturnRequestEvent
+                    {
+                        Id = Guid.NewGuid(),
+                        ReturnRequestId = entity.Id,
+                        Type = ReturnEventType.RefundCompleted,
+                        Message = $"Refund failed. RefundId={entity.ProviderRefundId}, status={providerStatus}.",
+                        Actor = "stripe-webhook",
+                        CreatedAt = DateTime.UtcNow,
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(providerPaymentId))
+                {
+                    var payment = await _db.Payments
+                        .Where(p => p.Provider == PaymentProvider.Stripe && p.ProviderPaymentId == providerPaymentId)
+                        .OrderByDescending(p => p.CreatedAt)
+                        .FirstOrDefaultAsync();
+
+                    if (payment is not null)
+                    {
+                        payment.Status = eventType == "refund.failed"
+                            ? PaymentStatus.Failed
+                            : entity.RefundStatus is ReturnRefundStatus.Full
+                                ? PaymentStatus.Refunded
+                                : PaymentStatus.PartiallyRefunded;
+                        payment.UpdatedAt = DateTime.UtcNow;
+                    }
+                }
+            }
+
+            _db.ProcessedWebhookEvents.Add(new ProcessedWebhookEvent
+            {
+                Id = Guid.NewGuid(),
+                StripeEventId = eventId,
+                EventType = eventType,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+
+        if (shouldSendRefundEmail && completedReturnId.HasValue)
+        {
+            var returnEntity = await _db.ReturnRequests
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == completedReturnId.Value);
+
+            if (returnEntity is null)
+                return;
+
+            var orderForEmail = await _db.Orders
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.Id == returnEntity.OrderId);
+
+            if (orderForEmail is null || string.IsNullOrWhiteSpace(orderForEmail.CustomerEmail))
+                return;
+
+            try
+            {
+                await _emailSender.SendRefundSucceededAsync(
+                    orderForEmail.CustomerEmail,
+                    orderForEmail.Id,
+                    returnEntity.Id,
+                    returnEntity.FinalRefundAmount ?? 0m,
+                    returnEntity.Currency);
+            }
+            catch
+            {
+                // Brak retry/outbox na tym etapie - webhook nie powinien się wywracać na błędzie SMTP.
+            }
+        }
+    }
+
+    private static (string? RefundId, string? ProviderPaymentId, string ProviderStatus, decimal? Amount, string? Currency, Guid? ReturnRequestId)
+        ExtractRefundData(Event stripeEvent, string eventType)
+    {
+        if (stripeEvent.Data.Object is Refund refund)
+        {
+            Guid? returnRequestId = null;
+            if (refund.Metadata is not null
+                && refund.Metadata.TryGetValue("returnRequestId", out var returnRequestRaw)
+                && Guid.TryParse(returnRequestRaw, out var parsedReturnId))
+            {
+                returnRequestId = parsedReturnId;
+            }
+
+            return (
+                refund.Id,
+                refund.PaymentIntentId,
+                refund.Status ?? "unknown",
+                Convert.ToDecimal(refund.Amount) / 100m,
+                refund.Currency,
+                returnRequestId);
+        }
+
+        if (stripeEvent.Data.Object is Charge charge)
+        {
+            var latestRefund = charge.Refunds?.Data?.OrderByDescending(r => r.Created).FirstOrDefault();
+
+            Guid? returnRequestId = null;
+            if (latestRefund?.Metadata is not null
+                && latestRefund.Metadata.TryGetValue("returnRequestId", out var returnRequestRaw)
+                && Guid.TryParse(returnRequestRaw, out var parsedReturnId))
+            {
+                returnRequestId = parsedReturnId;
+            }
+
+            return (
+                latestRefund?.Id,
+                charge.PaymentIntentId,
+                latestRefund?.Status ?? (eventType == "charge.refunded" ? "succeeded" : "unknown"),
+                Convert.ToDecimal(charge.AmountRefunded) / 100m,
+                charge.Currency,
+                returnRequestId);
+        }
+
+        throw new StripeWebhookPayloadException($"Unsupported Stripe refund payload: {stripeEvent.Data.Object?.GetType().Name}");
     }
 
     private async Task CloseAndClearCartAsync(Guid? cartId)

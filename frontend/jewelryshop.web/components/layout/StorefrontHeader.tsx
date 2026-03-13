@@ -92,8 +92,8 @@ export function StorefrontHeader() {
         </Link>
 
         <nav className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
-          <Link href="/products" className="transition hover:text-foreground">Nowości</Link>
-          <Link href="/products" className="transition hover:text-foreground">Kampanie</Link>
+          <Link href="/products?collection=nowosci" className="transition hover:text-foreground">Nowości</Link>
+          <Link href="/collections/ocean" className="transition hover:text-foreground">Kolekcje</Link>
           <CartNavLink />
 
           <div className="group relative">
@@ -158,8 +158,8 @@ export function StorefrontHeader() {
                 </SheetHeader>
 
                 <nav className="mt-6 flex flex-col gap-2 text-sm">
-                  <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Nowości</Link>
-                  <Link href="/products" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Kampanie</Link>
+                  <Link href="/products?collection=nowosci" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Nowości</Link>
+                  <Link href="/collections/ocean" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Kolekcje</Link>
                   <div onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><CartNavLink showPreview={false} /></div>
                   <Link href={accountHref} onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><span className="inline-flex items-center gap-1.5"><User className="h-4 w-4" /> Konto</span></Link>
 

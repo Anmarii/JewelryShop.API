@@ -29,6 +29,8 @@ namespace JewelryShop.API.Data
 
         public DbSet<Collection> Collections => Set<Collection>();
         public DbSet<ProductCollection> ProductCollections => Set<ProductCollection>();
+        public DbSet<CollectionSection> CollectionSections => Set<CollectionSection>();
+        public DbSet<CollectionMedia> CollectionMedia => Set<CollectionMedia>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -61,6 +63,45 @@ namespace JewelryShop.API.Data
                 b.Property(x => x.Name).HasMaxLength(128).IsRequired();
                 b.Property(x => x.Slug).HasMaxLength(160).IsRequired();
                 b.Property(x => x.Description).HasMaxLength(512);
+                b.Property(x => x.HeroTitle).HasMaxLength(160);
+                b.Property(x => x.HeroSubtitle).HasMaxLength(512);
+                b.Property(x => x.HeroImageUrl).HasMaxLength(1024);
+                b.Property(x => x.HeroPrimaryCtaLabel).HasMaxLength(64);
+                b.Property(x => x.HeroPrimaryCtaUrl).HasMaxLength(512);
+                b.Property(x => x.HeroSecondaryCtaLabel).HasMaxLength(64);
+                b.Property(x => x.HeroSecondaryCtaUrl).HasMaxLength(512);
+                b.Property(x => x.IntroTitle).HasMaxLength(160);
+                b.Property(x => x.IntroText).HasMaxLength(2048);
+                b.Property(x => x.SeoTitle).HasMaxLength(160);
+                b.Property(x => x.SeoDescription).HasMaxLength(320);
+
+                b.HasMany(x => x.Sections)
+                    .WithOne(x => x.Collection)
+                    .HasForeignKey(x => x.CollectionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasMany(x => x.Media)
+                    .WithOne(x => x.Collection)
+                    .HasForeignKey(x => x.CollectionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+
+            modelBuilder.Entity<CollectionSection>(b =>
+            {
+                b.Property(x => x.Title).HasMaxLength(160).IsRequired();
+                b.Property(x => x.Content).HasMaxLength(4000).IsRequired();
+                b.Property(x => x.ImageUrl).HasMaxLength(1024);
+                b.Property(x => x.Layout).HasMaxLength(16).IsRequired();
+                b.HasIndex(x => new { x.CollectionId, x.SortOrder });
+            });
+
+            modelBuilder.Entity<CollectionMedia>(b =>
+            {
+                b.Property(x => x.ImageUrl).HasMaxLength(1024).IsRequired();
+                b.Property(x => x.AltText).HasMaxLength(256);
+                b.Property(x => x.Caption).HasMaxLength(512);
+                b.HasIndex(x => new { x.CollectionId, x.SortOrder });
             });
 
             modelBuilder.Entity<Cart>()

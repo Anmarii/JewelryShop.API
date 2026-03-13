@@ -112,3 +112,22 @@ export async function getAdminReturns(page = 1, pageSize = 20, status?: string) 
 export async function getAdminReturnById(id: string) {
   return apiFetch<ReturnRequestDetailsDto>(`/api/admin/returns/${id}`, { method: "GET" });
 }
+
+export type UpdateReturnStatusDto = {
+  status: "Requested" | "Approved" | "Rejected" | "InTransit" | "Received" | "Inspected" | "Completed" | "Cancelled";
+  comment?: string;
+};
+
+export type InspectReturnLineDto = {
+  lineId: string;
+  quantityApproved: number;
+  quantityReceived: number;
+  lineRefundAmount: number;
+  condition?: string;
+  inspectionNote?: string;
+};
+
+export type TriggerRefundDto = {
+  finalRefundAmount?: number;
+  comment?: string;
+};

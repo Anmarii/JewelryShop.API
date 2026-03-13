@@ -33,6 +33,12 @@ public class ReturnRequest : BaseEntity
     public decimal? FinalRefundAmount { get; set; }
     public ReturnRefundStatus RefundStatus { get; set; } = ReturnRefundStatus.None;
 
+    [MaxLength(128)]
+    public string? ProviderRefundId { get; set; }
+
+    [MaxLength(64)]
+    public string? ProviderRefundStatus { get; set; }
+
     public List<ReturnRequestLine> Lines { get; set; } = new();
     public List<ReturnRequestEvent> Events { get; set; } = new();
     public List<ReturnShipment> Shipments { get; set; } = new();

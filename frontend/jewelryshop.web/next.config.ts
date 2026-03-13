@@ -3,6 +3,14 @@ import type { NextConfig } from "next";
 const apiOrigin = process.env.API_ORIGIN?.trim().replace(/\/$/, "") ?? "http://localhost:5059";
 
 const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "images.unsplash.com",
+      },
+    ],
+  },
   async rewrites() {
     return [
       {
