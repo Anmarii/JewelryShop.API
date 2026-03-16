@@ -162,23 +162,35 @@ public class ReturnService : IReturnService
 
     public async Task<ReturnRequestDetailsDto> UpdateStatusAsync(Guid returnId, UpdateReturnStatusDto request, string actor)
     {
-        var entity = await _db.ReturnRequests.Include(r => r.Events).FirstOrDefaultAsync(r => r.Id == returnId)
-            ?? throw new ReturnNotFoundException(returnId);
-
         if (!Enum.TryParse<ReturnStatus>(request.Status, true, out var status))
             throw new ReturnValidationException("Invalid return status.");
 
-        entity.Status = status;
-        entity.UpdatedAt = DateTime.UtcNow;
-        if (status == ReturnStatus.Approved) entity.ApprovedAt ??= DateTime.UtcNow;
-        if (status == ReturnStatus.Received) entity.ReceivedAt ??= DateTime.UtcNow;
-        if (status is ReturnStatus.Completed or ReturnStatus.Rejected or ReturnStatus.Cancelled)
-            entity.ClosedAt ??= DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        var updateAffectedRows = await _db.ReturnRequests
+            .Where(r => r.Id == returnId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(r => r.Status, status)
+                .SetProperty(r => r.UpdatedAt, now)
+                .SetProperty(r => r.ApprovedAt,
+                    r => status == ReturnStatus.Approved
+                        ? (r.ApprovedAt ?? now)
+                        : r.ApprovedAt)
+                .SetProperty(r => r.ReceivedAt,
+                    r => status == ReturnStatus.Received
+                        ? (r.ReceivedAt ?? now)
+                        : r.ReceivedAt)
+                .SetProperty(r => r.ClosedAt,
+                    r => (status == ReturnStatus.Completed || status==ReturnStatus.Rejected || status==ReturnStatus.Cancelled)
+                        ? (r.ClosedAt ?? now)
+                        : r.ClosedAt));
 
-        entity.Events.Add(new ReturnRequestEvent
+        if (updateAffectedRows == 0)
+            throw new ReturnNotFoundException(returnId);
+
+        _db.ReturnRequestEvents.Add(new ReturnRequestEvent
         {
             Id = Guid.NewGuid(),
-            ReturnRequestId = entity.Id,
+            ReturnRequestId = returnId,
             Type = status switch
             {
                 ReturnStatus.Approved => ReturnEventType.Approved,
@@ -189,7 +201,7 @@ public class ReturnService : IReturnService
             },
             Message = request.Comment?.Trim() ?? $"Status changed to {status}.",
             Actor = actor,
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = now,
         });
 
         await _db.SaveChangesAsync();
@@ -243,6 +255,12 @@ public class ReturnService : IReturnService
         if (entity.RefundStatus is ReturnRefundStatus.Pending or ReturnRefundStatus.Full or ReturnRefundStatus.Partial)
             throw new ReturnValidationException("Refund has already been requested or completed for this return.");
 
+        if (entity.Status is ReturnStatus.Cancelled or ReturnStatus.Rejected or ReturnStatus.Completed)
+            throw new ReturnValidationException("Refund cannot be triggered for cancelled, rejected or completed returns.");
+
+        if (entity.Status is ReturnStatus.Requested or ReturnStatus.Approved or ReturnStatus.InTransit)
+            throw new ReturnValidationException("Refund can be triggered only after receiving the return package.");
+
         var order = await _db.Orders
             .AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == entity.OrderId)
@@ -251,17 +269,32 @@ public class ReturnService : IReturnService
         if (order.PaymentStatus is not (PaymentStatus.Paid or PaymentStatus.PartiallyRefunded))
             throw new ReturnValidationException("Refund can be triggered only for paid orders.");
 
-        var payment = await _db.Payments
-            .AsNoTracking()
-            .Where(p => p.OrderId == entity.OrderId && p.Provider == PaymentProvider.Stripe)
-            .OrderByDescending(p => p.CreatedAt)
-            .FirstOrDefaultAsync();
-
-        if (string.IsNullOrWhiteSpace(payment?.ProviderPaymentId))
-            throw new ReturnValidationException("Missing Stripe payment identifier for refund.");
-
         var stripeProvider = _paymentProviderResolver.Resolve("stripe") as StripePaymentProvider
             ?? throw new ReturnValidationException("Stripe payment provider is not available.");
+
+        var payment = await _db.Payments
+            .Where(p => p.OrderId == entity.OrderId && p.Provider == PaymentProvider.Stripe)
+            .OrderByDescending(p => p.PaidAt ?? p.CreatedAt)
+            .ThenByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        if (payment is null)
+            throw new ReturnValidationException("Stripe payment record was not found for this order.");
+
+        var providerPaymentId = payment.ProviderPaymentId;
+        if (string.IsNullOrWhiteSpace(providerPaymentId) && !string.IsNullOrWhiteSpace(payment.ProviderSessionId))
+        {
+            providerPaymentId = await stripeProvider.TryGetPaymentIntentIdFromSessionAsync(payment.ProviderSessionId);
+            if (!string.IsNullOrWhiteSpace(providerPaymentId))
+            {
+                payment.ProviderPaymentId = providerPaymentId;
+                payment.UpdatedAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(providerPaymentId))
+            throw new ReturnValidationException("Missing Stripe payment identifier for refund. Complete payment webhook first or ensure checkout session has PaymentIntent.");
 
         var amount = request.FinalRefundAmount ?? entity.FinalRefundAmount ?? entity.EstimatedRefundAmount;
 
@@ -270,7 +303,7 @@ public class ReturnService : IReturnService
 
         var refundResponse = await stripeProvider.RefundAsync(new RefundPaymentRequest
         {
-            ProviderPaymentId = payment.ProviderPaymentId,
+            ProviderPaymentId = providerPaymentId,
             Amount = amount,
             Currency = entity.Currency,
             Reason = "requested_by_customer",
@@ -285,7 +318,9 @@ public class ReturnService : IReturnService
         entity.ProviderRefundId = refundResponse.RefundId;
         entity.ProviderRefundStatus = refundResponse.Status;
         entity.RefundStatus = ReturnRefundStatus.Pending;
-        entity.Status = ReturnStatus.Received;
+        if (entity.Status != ReturnStatus.Inspected)
+            entity.Status = ReturnStatus.Received;
+        entity.ReceivedAt ??= DateTime.UtcNow;
         entity.UpdatedAt = DateTime.UtcNow;
 
         entity.Events.Add(new ReturnRequestEvent
@@ -298,7 +333,25 @@ public class ReturnService : IReturnService
             CreatedAt = DateTime.UtcNow,
         });
 
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+
+            var current = await _db.ReturnRequests
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == returnId)
+                ?? throw new ReturnNotFoundException(returnId);
+
+            if (current.RefundStatus is ReturnRefundStatus.Pending or ReturnRefundStatus.Full or ReturnRefundStatus.Partial)
+                return await GetRequiredDetails(returnId);
+
+            throw new ReturnValidationException("Return was modified concurrently during refund processing. Please retry.");
+        }
+
         return await GetRequiredDetails(returnId);
     }
 

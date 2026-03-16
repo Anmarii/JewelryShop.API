@@ -179,7 +179,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
         if (alreadyProcessed)
             return;
 
-        if (eventType is "refund.succeeded" or "refund.failed" or "charge.refunded")
+        if (eventType is "refund.created" or "refund.updated" or "refund.succeeded" or "refund.failed" or "charge.refunded" or "charge.refund.updated")
         {
             await HandleRefundWebhookAsync(stripeEvent, eventId, eventType);
             return;
@@ -199,14 +199,16 @@ public sealed class StripePaymentProvider : IPaymentProvider
             return;
         }
 
-        // Metadata
+        // Metadata + identyfikatory providera
         string? orderIdRaw = null;
         string? paymentIdRaw = null;
+        string? providerSessionId = null;
 
         if (stripeEvent.Data.Object is Session s)
         {
             s.Metadata?.TryGetValue("orderId", out orderIdRaw);
             s.Metadata?.TryGetValue("paymentId", out paymentIdRaw);
+            providerSessionId = s.Id;
         }
         else if (stripeEvent.Data.Object is PaymentIntent pi)
         {
@@ -218,6 +220,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
             throw new StripeWebhookPayloadException("Missing/invalid orderId in Stripe metadata.");
 
         Guid.TryParse(paymentIdRaw, out var paymentId);
+        var providerPaymentId = ExtractProviderPaymentId(stripeEvent);
 
         // Dane do maila po commit (bez calli zewnętrznych w transakcji)
         bool shouldSendEmailAfterCommit = false;
@@ -247,16 +250,61 @@ public sealed class StripePaymentProvider : IPaymentProvider
                 return;
             }
 
-            // Payment record (jeśli paymentId znane)
+            // Payment record (najpierw po paymentId z metadata, potem fallbacki)
             Payment? payment = null;
             if (paymentId != Guid.Empty)
             {
                 payment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == paymentId);
             }
 
-            if (payment is not null)
+            if (payment is null && !string.IsNullOrWhiteSpace(providerSessionId))
             {
-                payment.ProviderPaymentId = ExtractProviderPaymentId(stripeEvent);
+                payment = await _db.Payments
+                    .FirstOrDefaultAsync(p => p.OrderId == orderId
+                        && p.Provider == PaymentProvider.Stripe
+                        && p.ProviderSessionId == providerSessionId);
+            }
+
+            if (payment is null && !string.IsNullOrWhiteSpace(providerPaymentId))
+            {
+                payment = await _db.Payments
+                    .FirstOrDefaultAsync(p => p.OrderId == orderId
+                        && p.Provider == PaymentProvider.Stripe
+                        && p.ProviderPaymentId == providerPaymentId);
+            }
+
+            if (payment is null)
+            {
+                payment = await _db.Payments
+                    .Where(p => p.OrderId == orderId && p.Provider == PaymentProvider.Stripe)
+                    .OrderByDescending(p => p.CreatedAt)
+                    .FirstOrDefaultAsync();
+            }
+
+            if (payment is null)
+            {
+                payment = new Payment
+                {
+                    Id = paymentId != Guid.Empty ? paymentId : Guid.NewGuid(),
+                    OrderId = orderId,
+                    Provider = PaymentProvider.Stripe,
+                    Status = PaymentStatus.Pending,
+                    Currency = order.Currency,
+                    Amount = order.TotalAmount,
+                    ProviderSessionId = providerSessionId,
+                    ProviderPaymentId = providerPaymentId,
+                    CreatedAt = DateTime.UtcNow,
+                };
+
+                _db.Payments.Add(payment);
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(providerSessionId) && string.IsNullOrWhiteSpace(payment.ProviderSessionId))
+                    payment.ProviderSessionId = providerSessionId;
+
+                if (!string.IsNullOrWhiteSpace(providerPaymentId) && string.IsNullOrWhiteSpace(payment.ProviderPaymentId))
+                    payment.ProviderPaymentId = providerPaymentId;
             }
 
             // Jeśli order już Paid → tylko upewnij payment i koszyk, oznacz event jako processed
@@ -447,7 +495,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
                         order.UpdatedAt = DateTime.UtcNow;
                     }
                 }
-                else
+                else if (eventType == "refund.failed")
                 {
                     entity.RefundStatus = ReturnRefundStatus.Failed;
                     entity.Events.Add(new ReturnRequestEvent
@@ -459,6 +507,29 @@ public sealed class StripePaymentProvider : IPaymentProvider
                         Actor = "stripe-webhook",
                         CreatedAt = DateTime.UtcNow,
                     });
+                }
+                else
+                {
+                    // refund.created / refund.updated / charge.refund.updated
+                    // to są eventy stanu przejściowego i nie oznaczają ani sukcesu, ani porażki.
+                    entity.RefundStatus = ReturnRefundStatus.Pending;
+
+                    var hasPendingEvent = entity.Events.Any(e =>
+                        e.Type == ReturnEventType.RefundRequested
+                        && e.Message.Contains(entity.ProviderRefundId ?? string.Empty));
+
+                    if (!hasPendingEvent)
+                    {
+                        entity.Events.Add(new ReturnRequestEvent
+                        {
+                            Id = Guid.NewGuid(),
+                            ReturnRequestId = entity.Id,
+                            Type = ReturnEventType.RefundRequested,
+                            Message = $"Refund update received. RefundId={entity.ProviderRefundId}, status={providerStatus}.",
+                            Actor = "stripe-webhook",
+                            CreatedAt = DateTime.UtcNow,
+                        });
+                    }
                 }
 
                 if (!string.IsNullOrWhiteSpace(providerPaymentId))
@@ -472,9 +543,11 @@ public sealed class StripePaymentProvider : IPaymentProvider
                     {
                         payment.Status = eventType == "refund.failed"
                             ? PaymentStatus.Failed
-                            : entity.RefundStatus is ReturnRefundStatus.Full
-                                ? PaymentStatus.Refunded
-                                : PaymentStatus.PartiallyRefunded;
+                            : entity.RefundStatus == ReturnRefundStatus.Pending
+                                ? PaymentStatus.Paid
+                                : entity.RefundStatus is ReturnRefundStatus.Full
+                                    ? PaymentStatus.Refunded
+                                    : PaymentStatus.PartiallyRefunded;
                         payment.UpdatedAt = DateTime.UtcNow;
                     }
                 }
@@ -593,6 +666,17 @@ public sealed class StripePaymentProvider : IPaymentProvider
 
         cart.UpdatedAt = DateTime.UtcNow;
         // NIE robimy tu SaveChanges — zapis jest kontrolowany przez webhook (transakcja)
+    }
+
+    public async Task<string?> TryGetPaymentIntentIdFromSessionAsync(string providerSessionId)
+    {
+        if (string.IsNullOrWhiteSpace(providerSessionId))
+            return null;
+
+        var service = new SessionService();
+        var session = await service.GetAsync(providerSessionId);
+
+        return session.PaymentIntentId;
     }
 
     public async Task<RefundPaymentResponse> RefundAsync(RefundPaymentRequest request)
