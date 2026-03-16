@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -171,9 +172,16 @@ export default function AccountOrderDetailsPage() {
         <div className="space-y-3">
           {order.items.map((item) => (
             <div key={item.id ?? item.productVariantId} className="grid gap-4 rounded-xl border border-zinc-200 p-4 sm:grid-cols-[96px_1fr_auto] sm:items-start">
-              <div className="h-24 w-24 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100">
+              <div className="relative h-24 w-24 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100">
                 {item.mainImageUrl ? (
-                  <img src={resolveImageUrl(item.mainImageUrl)} alt={item.productNameSnapshot || "Produkt"} className="h-full w-full object-cover" />
+                  <Image
+                    src={resolveImageUrl(item.mainImageUrl)}
+                    alt={item.productNameSnapshot || "Produkt"}
+                    fill
+                    unoptimized
+                    sizes="96px"
+                    className="object-cover"
+                  />
                 ) : (
                   <div className="flex h-full items-center justify-center text-xs text-zinc-500">Brak zdjęcia</div>
                 )}

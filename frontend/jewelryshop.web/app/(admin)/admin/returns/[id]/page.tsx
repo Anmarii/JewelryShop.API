@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
 import {
   getAdminReturnById,
+  type UpdateReturnStatusDto,
   type ReturnRequestDetailsDto,
   type ReturnRequestLineDto
 } from "@/lib/api/returns";
@@ -18,61 +20,89 @@ import {
 export default function AdminReturnDetailsPage() {
   const params = useParams<{ id: string }>();
   const [data, setData] = useState<ReturnRequestDetailsDto | null>(null);
-  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
+  const [msgKind, setMsgKind] = useState<"success" | "error">("success");
+  const [busyAction, setBusyAction] = useState(false);
 
   const returnId = params?.id;
 
-  async function reload() {
+  const reload = useCallback(async () => {
     if (!returnId) return;
     const dto = await getAdminReturnById(returnId);
     setData(dto);
-  }
+  }, [returnId]);
 
   useEffect(() => {
     if (!returnId) return;
-    setLoading(true);
-    reload().finally(() => setLoading(false));
+
+    void getAdminReturnById(returnId).then((dto) => setData(dto));
   }, [returnId]);
 
   const lines = useMemo(() => data?.lines ?? [], [data?.lines]);
 
-  async function setStatus(status: string, comment?: string) {
+  async function setStatus(status: UpdateReturnStatusDto["status"], comment?: string) {
     if (!returnId) return;
     setMsg(null);
-    await updateAdminReturnStatus(returnId, { status: status as any, comment });
-    await reload();
-    setMsg(`Status ustawiony: ${status}`);
+    setBusyAction(true);
+    try {
+      await updateAdminReturnStatus(returnId, { status, comment });
+      await reload();
+      setMsgKind("success");
+      setMsg(`Status ustawiony: ${status}`);
+    } catch (e: unknown) {
+      setMsgKind("error");
+      setMsg(e instanceof ApiError ? e.message : "Nie udało się zaktualizować statusu zwrotu.");
+    } finally {
+      setBusyAction(false);
+    }
   }
 
   async function inspectLine(line: ReturnRequestLineDto) {
     if (!returnId) return;
     setMsg(null);
-    await inspectAdminReturnLine(returnId, {
-      lineId: line.id,
-      quantityApproved: line.quantityRequested,
-      quantityReceived: line.quantityRequested,
-      lineRefundAmount: line.lineRefundAmount ?? line.unitPriceSnapshot * line.quantityRequested,
-      condition: "Good",
-      inspectionNote: "OK"
-    });
-    await reload();
-    setMsg("Pozycja zwrotu zinspekowana.");
+    setBusyAction(true);
+    try {
+      await inspectAdminReturnLine(returnId, {
+        lineId: line.id,
+        quantityApproved: line.quantityRequested,
+        quantityReceived: line.quantityRequested,
+        lineRefundAmount: line.lineRefundAmount ?? line.unitPriceSnapshot * line.quantityRequested,
+        condition: "Good",
+        inspectionNote: "OK"
+      });
+      await reload();
+      setMsgKind("success");
+      setMsg("Pozycja zwrotu zinspekowana.");
+    } catch (e: unknown) {
+      setMsgKind("error");
+      setMsg(e instanceof ApiError ? e.message : "Nie udało się zinspekować pozycji zwrotu.");
+    } finally {
+      setBusyAction(false);
+    }
   }
 
   async function doRefund() {
     if (!returnId || !data) return;
     setMsg(null);
-    await refundAdminReturn(returnId, {
-      finalRefundAmount: data.finalRefundAmount ?? data.estimatedRefundAmount,
-      comment: "Refund wykonany przez panel admina"
-    });
-    await reload();
-    setMsg("Refund został uruchomiony.");
+    setBusyAction(true);
+    try {
+      await refundAdminReturn(returnId, {
+        finalRefundAmount: data.finalRefundAmount ?? data.estimatedRefundAmount,
+        comment: "Refund wykonany przez panel admina"
+      });
+      await reload();
+      setMsgKind("success");
+      setMsg("Refund został uruchomiony.");
+    } catch (e: unknown) {
+      setMsgKind("error");
+      setMsg(e instanceof ApiError ? e.message : "Nie udało się uruchomić refundu.");
+    } finally {
+      setBusyAction(false);
+    }
   }
 
-  if (loading) return <Card>Ładowanie...</Card>;
-  if (!data) return <Card>Nie znaleziono zwrotu.</Card>;
+  if (!returnId) return <Card>Nie znaleziono zwrotu.</Card>;
+  if (!data) return <Card>Ładowanie...</Card>;
 
   return (
     <section className="space-y-6">
@@ -84,11 +114,11 @@ export default function AdminReturnDetailsPage() {
         <p>Finalna kwota: {data.finalRefundAmount ?? "-"}</p>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={() => setStatus("Approved")}>Akceptuj zgłoszenie</Button>
-          <Button variant="secondary" onClick={() => setStatus("InTransit")}>Potwierdź nadanie zwrotu</Button>
-          <Button variant="secondary" onClick={() => setStatus("Received")}>Potwierdź odbiór paczki</Button>
-          <Button variant="secondary" onClick={() => setStatus("Inspected")}>Oznacz jako zinspekowane</Button>
-          <Button variant="outline" onClick={doRefund}>Zatwierdź i zwróć płatność</Button>
+          <Button disabled={busyAction} onClick={() => setStatus("Approved")}>Akceptuj zgłoszenie</Button>
+          <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("InTransit")}>Potwierdź nadanie zwrotu</Button>
+          <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("Received")}>Potwierdź odbiór paczki</Button>
+          <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("Inspected")}>Oznacz jako zinspekowane</Button>
+          <Button disabled={busyAction} variant="outline" onClick={doRefund}>Zatwierdź i zwróć płatność</Button>
         </div>
       </Card>
 
@@ -101,14 +131,18 @@ export default function AdminReturnDetailsPage() {
               <p>Ilość: {line.quantityRequested}</p>
               <p>Kwota: {line.lineRefundAmount ?? line.unitPriceSnapshot * line.quantityRequested}</p>
               <div className="mt-2">
-                <Button size="sm" onClick={() => inspectLine(line)}>Inspekcja tej pozycji</Button>
+                <Button size="sm" disabled={busyAction} onClick={() => inspectLine(line)}>Inspekcja tej pozycji</Button>
               </div>
             </div>
           ))}
         </div>
       </Card>
 
-      {msg && <Card>{msg}</Card>}
+      {msg && (
+        <Card className={msgKind === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}>
+          {msg}
+        </Card>
+      )}
     </section>
   );
 }

@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 export function ProductGallery({ images, name }: { images: string[]; name: string }) {
   if (!images.length) {
     return (
@@ -17,11 +19,14 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
         >
           <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-40" />
 
-          <img
+          <Image
             src={image}
             alt={name}
+            width={960}
+            height={560}
+            unoptimized
+            sizes="(max-width: 768px) 100vw, 50vw"
             className="relative h-56 w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-            loading="lazy"
           />
 
           {/* bardzo subtelny “rain sheen” na hover */}

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 
 import { Card } from "@/components/ui/card";
@@ -115,11 +116,13 @@ export default function OrdersPage() {
                 <div>
                   <div className="relative h-[72px] w-[72px] overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
                     {order.firstItemImageUrl ? (
-                      <img
+                      <Image
                         src={order.firstItemImageUrl}
                         alt={`Miniatura zamówienia ${order.orderNumber}`}
-                        className="h-full w-full object-cover"
-                        loading="lazy"
+                        fill
+                        unoptimized
+                        sizes="72px"
+                        className="object-cover"
                       />
                     ) : (
                       <div className="flex h-full items-center justify-center text-xs text-zinc-400">Brak zdjęcia</div>

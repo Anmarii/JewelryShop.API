@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Card } from "@/components/ui/card";
@@ -55,11 +56,13 @@ export function ProductCard({ product }: { product: ProductListItem }) {
       <Link href={href} onClick={handleNavigateToDetails} className="relative block">
         <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
           {product.mainImageUrl ? (
-            <img
+            <Image
               src={product.mainImageUrl}
               alt={product.name}
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              loading="lazy"
+              fill
+              unoptimized
+              sizes="(max-width: 768px) 100vw, 25vw"
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">

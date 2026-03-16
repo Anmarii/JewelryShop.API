@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { OrderItemDto } from "@/lib/api/orders";
@@ -198,9 +199,16 @@ export function ReturnRequestForm({ orderId, items }: Props) {
           return (
             <div key={itemId} className="rounded-2xl border border-zinc-200 bg-white p-4 transition-colors duration-200 hover:border-lime-500">
               <div className="grid gap-3 md:grid-cols-[96px_1fr]">
-                <div className="h-24 w-24 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 transition-colors duration-200 hover:border-orange-400">
+                <div className="relative h-24 w-24 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 transition-colors duration-200 hover:border-orange-400">
                   {imageUrl ? (
-                    <img src={imageUrl} alt={item.productNameSnapshot ?? item.skuSnapshot} className="h-full w-full object-cover" />
+                    <Image
+                      src={imageUrl}
+                      alt={item.productNameSnapshot ?? item.skuSnapshot ?? "Produkt"}
+                      fill
+                      unoptimized
+                      sizes="96px"
+                      className="object-cover"
+                    />
                   ) : (
                     <div className="flex h-full items-center justify-center text-xs text-zinc-400">Brak zdjęcia</div>
                   )}

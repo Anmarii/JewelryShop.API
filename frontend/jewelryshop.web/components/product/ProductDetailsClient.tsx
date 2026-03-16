@@ -12,7 +12,7 @@ type Props = {
 };
 
 export function ProductDetailsClient({ product }: Props) {
-  const variants = product.variants ?? [];
+  const variants = useMemo(() => product.variants ?? [], [product.variants]);
 
   const defaultVariant = useMemo<ProductVariant | undefined>(() => variants[0], [variants]);
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | undefined>(defaultVariant);

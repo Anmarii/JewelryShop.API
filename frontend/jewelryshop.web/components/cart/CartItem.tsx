@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { formatMoney } from "@/lib/format/money";
 import type { CartItem as CartItemType, CartValidationIssue } from "@/lib/api/carts";
 import { Button } from "@/components/ui/button";
@@ -30,9 +31,16 @@ export function CartItem({ item, issues = [], onQuantityChange, onRemove }: Prop
   return (
     <article className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
       <div className="grid gap-4 sm:grid-cols-[120px_1fr_auto] sm:items-start">
-        <div className="h-[120px] w-[120px] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
+        <div className="relative h-[120px] w-[120px] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
           {item.mainImageUrl ? (
-            <img src={resolveImageUrl(item.mainImageUrl)} alt={item.productName ?? "Produkt"} className="h-full w-full object-cover" />
+            <Image
+              src={resolveImageUrl(item.mainImageUrl)}
+              alt={item.productName ?? "Produkt"}
+              fill
+              unoptimized
+              sizes="120px"
+              className="object-cover"
+            />
           ) : (
             <div className="flex h-full items-center justify-center text-xs text-zinc-500">Brak zdjęcia</div>
           )}

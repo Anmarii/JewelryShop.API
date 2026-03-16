@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
@@ -125,9 +126,16 @@ export function CartNavLink({ showPreview = true }: Props) {
                   const lineTotal = item.lineTotal ?? item.lineTotalSnapshot ?? 0;
                   return (
                     <div key={item.productVariantId} className="flex items-center gap-3 rounded-xl border border-border/70 bg-muted/40 p-2.5">
-                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-white">
+                      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-white">
                         {item.mainImageUrl ? (
-                          <img src={item.mainImageUrl} alt={item.productName ?? "Produkt"} className="h-full w-full object-cover" />
+                          <Image
+                            src={item.mainImageUrl}
+                            alt={item.productName ?? "Produkt"}
+                            fill
+                            unoptimized
+                            sizes="56px"
+                            className="object-cover"
+                          />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-[10px] text-muted-foreground">Brak zdjęcia</div>
                         )}

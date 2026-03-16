@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { formatMoney } from "@/lib/format/money";
 import type { ReturnRequestLineDto } from "@/lib/api/returns";
 
@@ -21,9 +22,16 @@ export function ReturnLineTable({ lines }: Props) {
     <div className="space-y-3">
       {lines.map((line) => (
         <div key={line.id} className="grid gap-4 rounded-xl border border-zinc-200 p-4 sm:grid-cols-[88px_1fr_auto] sm:items-start">
-          <div className="h-[88px] w-[88px] overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100">
+          <div className="relative h-[88px] w-[88px] overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100">
             {line.mainImageUrl ? (
-              <img src={resolveImageUrl(line.mainImageUrl)} alt={line.productNameSnapshot || "Produkt"} className="h-full w-full object-cover" />
+              <Image
+                src={resolveImageUrl(line.mainImageUrl)}
+                alt={line.productNameSnapshot || "Produkt"}
+                fill
+                unoptimized
+                sizes="88px"
+                className="object-cover"
+              />
             ) : (
               <div className="flex h-full items-center justify-center text-[10px] text-zinc-500">Brak zdjęcia</div>
             )}
