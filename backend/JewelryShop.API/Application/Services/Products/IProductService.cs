@@ -28,6 +28,8 @@ public interface IProductService
 
     Task<ProductDetailsResponse?> GetProductBySlugAsync(string slug);
 
+    Task<ProductDetailsResponse?> GetProductByIdAsync(Guid id);
+
     Task<ProductDetailsResponse?> UpdateProductAsync(Guid id, UpdateProductRequest request);
 
     Task<CreateProductResponse> CreateProductAsync(CreateProductRequest request);

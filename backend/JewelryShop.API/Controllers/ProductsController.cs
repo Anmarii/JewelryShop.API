@@ -17,7 +17,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles =AuthRoles.Admin)]
+    [Authorize(Roles = AuthRoles.Admin)]
     public async Task<IActionResult> Create([FromBody] CreateProductRequest request)
     {
         var created = await _productService.CreateProductAsync(request);
@@ -27,6 +27,17 @@ public class ProductsController : ControllerBase
             new { slug = created.Slug },
             created
         );
+    }
+
+    [HttpGet("id/{id:guid}")]
+    public async Task<ActionResult<ProductDetailsResponse>> GetById(Guid id)
+    {
+        var product = await _productService.GetProductByIdAsync(id);
+
+        if (product is null)
+            return NotFound();
+
+        return Ok(product);
     }
 
     [HttpGet("{slug}")]
@@ -44,13 +55,13 @@ public class ProductsController : ControllerBase
     [Authorize(Roles = AuthRoles.Admin)]
     public async Task<ActionResult<ProductDetailsResponse>> Update(Guid id, [FromBody] UpdateProductRequest request)
     {
-      
-            var updated = await _productService.UpdateProductAsync(id, request);
 
-            if (updated is null)
-                return NotFound();
+        var updated = await _productService.UpdateProductAsync(id, request);
 
-            return Ok(updated);
+        if (updated is null)
+            return NotFound();
+
+        return Ok(updated);
     }
 
     [HttpPost("{productId:guid}/variants")]

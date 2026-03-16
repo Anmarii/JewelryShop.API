@@ -415,11 +415,7 @@ public class ProductService : IProductService
     // =========================
     public async Task<CreateProductResponse> CreateProductAsync(CreateProductRequest request)
     {
-        var slugSource = string.IsNullOrWhiteSpace(request.Slug)
-            ? request.Name
-            : request.Slug;
-
-        var slug = await GenerateUniqueSlugAsync(slugSource!);
+        var slug = await GenerateUniqueSlugAsync(request.Name);
 
         var product = new Product
         {
@@ -430,26 +426,7 @@ public class ProductService : IProductService
             IsActive = request.IsActive
         };
 
-        var variant = new ProductVariant
-        {
-            Product = product,
-            Sku = string.IsNullOrWhiteSpace(request.Variant.Sku) ? null : request.Variant.Sku.Trim(),
-            Price = request.Variant.Price,
-            Size = request.Variant.Size?.Trim(),
-            Material = request.Variant.Material?.Trim(),
-            Color = request.Variant.Color?.Trim()
-        };
-
-        var inventory = new InventoryItem
-        {
-            ProductVariant = variant,
-            Quantity = request.Variant.Quantity
-        };
-
         _db.Products.Add(product);
-        _db.ProductVariants.Add(variant);
-        _db.InventoryItems.Add(inventory);
-
         await _db.SaveChangesAsync();
 
         return new CreateProductResponse
@@ -458,8 +435,8 @@ public class ProductService : IProductService
             Name = product.Name,
             Slug = product.Slug,
             Description = product.Description,
-            Price = variant.Price,
-            Quantity = inventory.Quantity
+            MetaDescription = product.MetaDescription,
+            IsActive = product.IsActive
         };
     }
 
@@ -477,6 +454,21 @@ public class ProductService : IProductService
             .Include(p => p.Variants)
                 .ThenInclude(v => v.InventoryItem)
             .FirstOrDefaultAsync(p => p.Slug == slug);
+
+        if (product is null)
+            return null;
+
+        return MapToDetailsResponse(product);
+    }
+
+    public async Task<ProductDetailsResponse?> GetProductByIdAsync(Guid id)
+    {
+        var product = await _db.Products
+            .AsNoTracking()
+            .Include(p => p.Images)
+            .Include(p => p.Variants)
+                .ThenInclude(v => v.InventoryItem)
+            .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product is null)
             return null;
@@ -502,7 +494,8 @@ public class ProductService : IProductService
         var nameChanged = !string.Equals(product.Name, newName, StringComparison.Ordinal);
 
         product.Name = newName;
-        product.Description = request.Description;
+        product.Description = request.Description?.Trim();
+        product.MetaDescription = request.MetaDescription?.Trim();
         product.IsActive = request.IsActive;
         product.UpdatedAt = DateTime.UtcNow;
 
@@ -524,10 +517,7 @@ public class ProductService : IProductService
         var productExists = await _db.Products.AnyAsync(p => p.Id == productId);
         if (!productExists) return null;
 
-        // SKU unikalny (jeśli nie podany)
-        var sku = string.IsNullOrWhiteSpace(request.Sku)
-            ? $"SKU-{Guid.NewGuid():N}".ToUpperInvariant()
-            : request.Sku.Trim();
+        var sku = $"SKU-{Guid.NewGuid():N}".ToUpperInvariant();
 
         var skuExists = await _db.ProductVariants.AnyAsync(v => v.Sku == sku);
         if (skuExists)
@@ -539,9 +529,9 @@ public class ProductService : IProductService
         {
             ProductId = productId,
             Sku = sku,
-            Size = request.Size,
-            Material = request.Material,
-            Color = request.Color,
+            Size = request.Size?.Trim(),
+            Material = request.Material?.Trim(),
+            Color = request.Color?.Trim(),
             Price = request.Price
         };
 
@@ -715,6 +705,7 @@ public class ProductService : IProductService
             Name = product.Name,
             Slug = product.Slug,
             Description = product.Description,
+            MetaDescription = product.MetaDescription,
             IsActive = product.IsActive,
             Images = product.Images
                 .OrderByDescending(i => i.IsMain)

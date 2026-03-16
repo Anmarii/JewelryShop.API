@@ -12,9 +12,6 @@ public class CreateProductVariantRequest
     public int Quantity { get; set; }
 
     [MaxLength(100)]
-    public string? Sku { get; set; }
-
-    [MaxLength(100)]
     public string? Size { get; set; }
 
     [MaxLength(100)]

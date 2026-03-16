@@ -59,7 +59,7 @@ export default function LoginPage() {
     console.log("REDIRECT TARGET:", target);
 
       router.replace(getSafeRedirect(redirectTo, resolvedRole));
-      router.refresh();
+      return;
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Nie udało się zalogować.");
       setSubmitting(false);

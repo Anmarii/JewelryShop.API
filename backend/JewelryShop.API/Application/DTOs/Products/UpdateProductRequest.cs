@@ -11,6 +11,8 @@ public class UpdateProductRequest
     [MaxLength(2000)]
     public string? Description { get; set; }
 
+    [MaxLength(320)]
+    public string? MetaDescription { get; set; }
+
     public bool IsActive { get; set; }
 }
-

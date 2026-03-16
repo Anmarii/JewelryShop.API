@@ -1,16 +1,53 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
 import { Card } from "@/components/ui/card";
-
-const products = [
-  { id: "1", name: "Naszyjnik Aura", sku: "NA-2025", status: "Aktywny" },
-  { id: "2", name: "Bransoletka Lumi", sku: "BL-2025", status: "Aktywny" },
-];
+import { ApiError } from "@/lib/api/client";
+import { getProducts, ProductListItem } from "@/lib/api/products";
 
 export default function AdminProductsPage() {
+  const [products, setProducts] = useState<ProductListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadProducts() {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const response = await getProducts(1, 50);
+        if (!isActive) return;
+        setProducts(response.items);
+      } catch (err) {
+        if (!isActive) return;
+
+        if (err instanceof ApiError) {
+          setError(err.message);
+        } else {
+          setError("Nie udało się pobrać produktów.");
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadProducts();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
   return (
     <section className="space-y-6">
-        <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-3xl font-bold text-zinc-900">Produkty</h2>
@@ -20,30 +57,42 @@ export default function AdminProductsPage() {
             + Dodaj produkt
           </Link>
         </div>
-        </Card>
+      </Card>
 
-      <div className="space-y-3">
-        {products.map((product) => (
-          
-          <Card key={product.id} className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
-            <div className="grid gap-2 md:grid-cols-[1.2fr_1fr_auto] md:items-center">
-              <div>
-                <div className="font-semibold text-zinc-900">{product.name}</div>
-                <div className="text-xs text-zinc-500">SKU: {product.sku}</div>
+      {loading ? <p className="text-sm text-zinc-600">Ładowanie produktów…</p> : null}
+      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+
+      {!loading && !error ? (
+        <div className="space-y-3">
+          {products.length === 0 ? (
+            <Card className="rounded-2xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600 shadow-sm">
+              Brak produktów do wyświetlenia.
+            </Card>
+          ) : null}
+
+          {products.map((product) => (
+            <Card key={product.id} className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+              <div className="grid gap-2 md:grid-cols-[1.2fr_1fr_auto] md:items-center">
+                <div>
+                  <div className="font-semibold text-zinc-900">{product.name}</div>
+                  <div className="text-xs text-zinc-500">Slug: {product.slug}</div>
+                  <div className="text-xs text-zinc-500">Ilość: {product.totalQuantity ?? 0}</div>
+                </div>
+
+                <div>
+                  <span className="inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-700">
+                    {product.hasVariants ? "Warianty gotowe" : "Bez wariantów"}
+                  </span>
+                </div>
+
+                <Link href={`/admin/products/${product.id}`} className="text-sm font-medium text-lime-700 hover:text-lime-800">
+                  Edytuj →
+                </Link>
               </div>
-
-              <div>
-                <span className="inline-flex rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-700">{product.status}</span>
-              </div>
-
-              <Link href={`/admin/products/${product.id}`} className="text-sm font-medium text-lime-700 hover:text-lime-800">
-                Edytuj →
-              </Link>
-            </div>
-           
-          </Card>
-        ))}
-      </div>
+            </Card>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -8,9 +8,6 @@ public class CreateProductRequest
     [MaxLength(200)]
     public string Name { get; set; } = null!;
 
-    [MaxLength(200)]
-    public string? Slug { get; set; }
-
     [MaxLength(4000)]
     public string? Description { get; set; }
 
@@ -18,7 +15,4 @@ public class CreateProductRequest
     public string? MetaDescription { get; set; }
 
     public bool IsActive { get; set; } = true;
-
-    [Required]
-    public CreateProductVariantRequest Variant { get; set; } = new();
 }

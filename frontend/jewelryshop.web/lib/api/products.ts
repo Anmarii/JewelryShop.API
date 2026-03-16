@@ -17,6 +17,7 @@ export type ProductListItem = {
 
 export type ProductVariant = {
   id: string;
+  productId?: string;
   sku: string;
   price: number;
   size: string | null;
@@ -29,6 +30,30 @@ export type ProductDetails = ProductListItem & {
   isActive: boolean;
   imageUrls: string[];
   variants: ProductVariant[];
+  quantity: number;
+};
+
+export type CreateProductRequest = {
+  name: string;
+  description?: string;
+  metaDescription?: string;
+  isActive: boolean;
+};
+
+export type CreateProductResponse = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  metaDescription: string | null;
+  isActive: boolean;
+};
+
+export type CreateProductVariantRequest = {
+  size?: string;
+  material?: string;
+  color?: string;
+  price: number;
   quantity: number;
 };
 
@@ -63,4 +88,18 @@ export async function getCollections() {
 
 export async function getProductBySlug(slug: string) {
   return apiFetch<ProductDetails>(`/api/products/${slug}`);
+}
+
+export async function createProduct(payload: CreateProductRequest) {
+  return apiFetch<CreateProductResponse>("/api/products", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createProductVariant(productId: string, payload: CreateProductVariantRequest) {
+  return apiFetch<ProductVariant>(`/api/products/${productId}/variants`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
