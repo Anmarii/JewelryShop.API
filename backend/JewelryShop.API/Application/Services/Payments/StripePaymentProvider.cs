@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Stripe;
 using Stripe.Checkout;
 using System.Data;
+using Npgsql;
 
 namespace JewelryShop.API.Application.Services.Payments;
 
@@ -181,7 +182,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
 
         if (eventType is "refund.created" or "refund.updated" or "refund.succeeded" or "refund.failed" or "charge.refunded" or "charge.refund.updated")
         {
-            await HandleRefundWebhookAsync(stripeEvent, eventId, eventType);
+            await ExecuteWithSerializableRetryAsync(() => HandleRefundWebhookAsync(stripeEvent, eventId, eventType));
             return;
         }
 
@@ -460,7 +461,13 @@ public sealed class StripePaymentProvider : IPaymentProvider
                 entity.ProviderRefundStatus = providerStatus;
                 entity.UpdatedAt = DateTime.UtcNow;
 
-                if (eventType is "refund.succeeded" or "charge.refunded")
+                var normalizedProviderStatus = (providerStatus ?? string.Empty).Trim().ToLowerInvariant();
+                var isSucceeded = eventType is "refund.succeeded" or "charge.refunded"
+                    || normalizedProviderStatus is "succeeded" or "success";
+                var isFailed = eventType == "refund.failed"
+                    || normalizedProviderStatus is "failed" or "canceled" or "cancelled";
+
+                if (isSucceeded)
                 {
                     var refundedAmount = amount ?? entity.FinalRefundAmount ?? entity.EstimatedRefundAmount;
                     var wasAlreadyCompleted = entity.RefundStatus is ReturnRefundStatus.Full or ReturnRefundStatus.Partial;
@@ -495,40 +502,49 @@ public sealed class StripePaymentProvider : IPaymentProvider
                         order.UpdatedAt = DateTime.UtcNow;
                     }
                 }
-                else if (eventType == "refund.failed")
+                else if (isFailed)
                 {
-                    entity.RefundStatus = ReturnRefundStatus.Failed;
-                    entity.Events.Add(new ReturnRequestEvent
+                    var isAlreadyCompleted = entity.RefundStatus is ReturnRefundStatus.Full or ReturnRefundStatus.Partial;
+                    if (!isAlreadyCompleted)
                     {
-                        Id = Guid.NewGuid(),
-                        ReturnRequestId = entity.Id,
-                        Type = ReturnEventType.RefundCompleted,
-                        Message = $"Refund failed. RefundId={entity.ProviderRefundId}, status={providerStatus}.",
-                        Actor = "stripe-webhook",
-                        CreatedAt = DateTime.UtcNow,
-                    });
+                        entity.RefundStatus = ReturnRefundStatus.Failed;
+                        entity.Events.Add(new ReturnRequestEvent
+                        {
+                            Id = Guid.NewGuid(),
+                            ReturnRequestId = entity.Id,
+                            Type = ReturnEventType.RefundCompleted,
+                            Message = $"Refund failed. RefundId={entity.ProviderRefundId}, status={providerStatus}.",
+                            Actor = "stripe-webhook",
+                            CreatedAt = DateTime.UtcNow,
+                        });
+                    }
                 }
                 else
                 {
                     // refund.created / refund.updated / charge.refund.updated
                     // to są eventy stanu przejściowego i nie oznaczają ani sukcesu, ani porażki.
-                    entity.RefundStatus = ReturnRefundStatus.Pending;
-
-                    var hasPendingEvent = entity.Events.Any(e =>
-                        e.Type == ReturnEventType.RefundRequested
-                        && e.Message.Contains(entity.ProviderRefundId ?? string.Empty));
-
-                    if (!hasPendingEvent)
+                    // Jeśli refund jest już zakończony, nie cofamy statusu do Pending.
+                    var isTerminal = entity.RefundStatus is ReturnRefundStatus.Full or ReturnRefundStatus.Partial or ReturnRefundStatus.Failed;
+                    if (!isTerminal)
                     {
-                        entity.Events.Add(new ReturnRequestEvent
+                        entity.RefundStatus = ReturnRefundStatus.Pending;
+
+                        var hasPendingEvent = entity.Events.Any(e =>
+                            e.Type == ReturnEventType.RefundRequested
+                            && e.Message.Contains(entity.ProviderRefundId ?? string.Empty));
+
+                        if (!hasPendingEvent)
                         {
-                            Id = Guid.NewGuid(),
-                            ReturnRequestId = entity.Id,
-                            Type = ReturnEventType.RefundRequested,
-                            Message = $"Refund update received. RefundId={entity.ProviderRefundId}, status={providerStatus}.",
-                            Actor = "stripe-webhook",
-                            CreatedAt = DateTime.UtcNow,
-                        });
+                            entity.Events.Add(new ReturnRequestEvent
+                            {
+                                Id = Guid.NewGuid(),
+                                ReturnRequestId = entity.Id,
+                                Type = ReturnEventType.RefundRequested,
+                                Message = $"Refund update received. RefundId={entity.ProviderRefundId}, status={providerStatus}.",
+                                Actor = "stripe-webhook",
+                                CreatedAt = DateTime.UtcNow,
+                            });
+                        }
                     }
                 }
 
@@ -541,7 +557,7 @@ public sealed class StripePaymentProvider : IPaymentProvider
 
                     if (payment is not null)
                     {
-                        payment.Status = eventType == "refund.failed"
+                        payment.Status = entity.RefundStatus == ReturnRefundStatus.Failed
                             ? PaymentStatus.Failed
                             : entity.RefundStatus == ReturnRefundStatus.Pending
                                 ? PaymentStatus.Paid
@@ -600,6 +616,33 @@ public sealed class StripePaymentProvider : IPaymentProvider
                 // Brak retry/outbox na tym etapie - webhook nie powinien się wywracać na błędzie SMTP.
             }
         }
+    }
+
+    private async Task ExecuteWithSerializableRetryAsync(Func<Task> operation, int maxAttempts = 3)
+    {
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                await operation();
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && IsRetryableWebhookException(ex))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt));
+            }
+        }
+    }
+
+    private static bool IsRetryableWebhookException(Exception ex)
+    {
+        if (ex is DbUpdateConcurrencyException)
+            return true;
+
+        if (ex is DbUpdateException dbEx && dbEx.InnerException is PostgresException pgEx)
+            return pgEx.SqlState is "40001" or "40P01";
+
+        return ex is PostgresException postgres && postgres.SqlState is "40001" or "40P01";
     }
 
     private static (string? RefundId, string? ProviderPaymentId, string ProviderStatus, decimal? Amount, string? Currency, Guid? ReturnRequestId)

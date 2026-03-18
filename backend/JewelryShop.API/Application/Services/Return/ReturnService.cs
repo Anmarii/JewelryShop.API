@@ -180,7 +180,7 @@ public class ReturnService : IReturnService
                         ? (r.ReceivedAt ?? now)
                         : r.ReceivedAt)
                 .SetProperty(r => r.ClosedAt,
-                    r => (status == ReturnStatus.Completed || status==ReturnStatus.Rejected || status==ReturnStatus.Cancelled)
+                    r => (status == ReturnStatus.Completed || status == ReturnStatus.Rejected || status == ReturnStatus.Cancelled)
                         ? (r.ClosedAt ?? now)
                         : r.ClosedAt));
 
@@ -241,7 +241,31 @@ public class ReturnService : IReturnService
             CreatedAt = DateTime.UtcNow,
         });
 
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+
+            var returnStillExists = await _db.ReturnRequests
+                .AsNoTracking()
+                .AnyAsync(r => r.Id == returnId);
+
+            if (!returnStillExists)
+                throw new ReturnNotFoundException(returnId);
+
+            var lineStillExists = await _db.ReturnRequestLines
+                .AsNoTracking()
+                .AnyAsync(l => l.ReturnRequestId == returnId && l.Id == request.LineId);
+
+            if (!lineStillExists)
+                throw new ReturnValidationException("Return line not found.");
+
+            return await GetRequiredDetails(returnId);
+        }
+
         return await GetRequiredDetails(returnId);
     }
 
@@ -346,10 +370,26 @@ public class ReturnService : IReturnService
                 .FirstOrDefaultAsync(r => r.Id == returnId)
                 ?? throw new ReturnNotFoundException(returnId);
 
-            if (current.RefundStatus is ReturnRefundStatus.Pending or ReturnRefundStatus.Full or ReturnRefundStatus.Partial)
+            if (current.RefundStatus is ReturnRefundStatus.Pending or ReturnRefundStatus.Full or ReturnRefundStatus.Partial
+                || string.Equals(current.ProviderRefundId, refundResponse.RefundId, StringComparison.Ordinal)
+                || !string.IsNullOrWhiteSpace(current.ProviderRefundId)
+                || !string.IsNullOrWhiteSpace(current.ProviderRefundStatus))
+            {
                 return await GetRequiredDetails(returnId);
+            }
 
-            throw new ReturnValidationException("Return was modified concurrently during refund processing. Please retry.");
+            var reconcileAt = DateTime.UtcNow;
+            await _db.ReturnRequests
+                .Where(r => r.Id == returnId && r.RefundStatus == ReturnRefundStatus.None && r.ProviderRefundId == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(r => r.FinalRefundAmount, amount)
+                    .SetProperty(r => r.ProviderRefundId, refundResponse.RefundId)
+                    .SetProperty(r => r.ProviderRefundStatus, refundResponse.Status)
+                    .SetProperty(r => r.RefundStatus, ReturnRefundStatus.Pending)
+                    .SetProperty(r => r.ReceivedAt, r => r.ReceivedAt ?? reconcileAt)
+                    .SetProperty(r => r.UpdatedAt, reconcileAt));
+
+            return await GetRequiredDetails(returnId);
         }
 
         return await GetRequiredDetails(returnId);
