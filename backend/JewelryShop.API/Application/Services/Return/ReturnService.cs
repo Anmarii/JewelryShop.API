@@ -12,12 +12,12 @@ namespace JewelryShop.API.Application.Services.Returns;
 public class ReturnService : IReturnService
 {
     private readonly AppDbContext _db;
-    private readonly IPaymentProviderResolver _paymentProviderResolver;
+    private readonly IStripeRefundClient _stripeRefundClient;
 
-    public ReturnService(AppDbContext db, IPaymentProviderResolver paymentProviderResolver)
+    public ReturnService(AppDbContext db, IStripeRefundClient stripeRefundClient)
     {
         _db = db;
-        _paymentProviderResolver = paymentProviderResolver;
+       _stripeRefundClient = stripeRefundClient;
     }
 
     public async Task<ReturnRequestDetailsDto> CreateReturnRequestAsync(Guid userId, Guid orderId, CreateReturnRequestDto request)
@@ -293,9 +293,6 @@ public class ReturnService : IReturnService
         if (order.PaymentStatus is not (PaymentStatus.Paid or PaymentStatus.PartiallyRefunded))
             throw new ReturnValidationException("Refund can be triggered only for paid orders.");
 
-        var stripeProvider = _paymentProviderResolver.Resolve("stripe") as StripePaymentProvider
-            ?? throw new ReturnValidationException("Stripe payment provider is not available.");
-
         var payment = await _db.Payments
             .Where(p => p.OrderId == entity.OrderId && p.Provider == PaymentProvider.Stripe)
             .OrderByDescending(p => p.PaidAt ?? p.CreatedAt)
@@ -308,7 +305,7 @@ public class ReturnService : IReturnService
         var providerPaymentId = payment.ProviderPaymentId;
         if (string.IsNullOrWhiteSpace(providerPaymentId) && !string.IsNullOrWhiteSpace(payment.ProviderSessionId))
         {
-            providerPaymentId = await stripeProvider.TryGetPaymentIntentIdFromSessionAsync(payment.ProviderSessionId);
+            providerPaymentId = await _stripeRefundClient.TryGetPaymentIntentIdFromSessionAsync(payment.ProviderSessionId);
             if (!string.IsNullOrWhiteSpace(providerPaymentId))
             {
                 payment.ProviderPaymentId = providerPaymentId;
@@ -325,7 +322,7 @@ public class ReturnService : IReturnService
         if (amount <= 0)
             throw new ReturnValidationException("Refund amount must be greater than zero.");
 
-        var refundResponse = await stripeProvider.RefundAsync(new RefundPaymentRequest
+        var refundResponse = await _stripeRefundClient.RefundAsync(new RefundPaymentRequest
         {
             ProviderPaymentId = providerPaymentId,
             Amount = amount,

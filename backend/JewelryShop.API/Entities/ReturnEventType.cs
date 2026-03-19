@@ -11,5 +11,6 @@ public enum ReturnEventType
     InspectionFailed = 6,
     RefundRequested = 7,
     RefundCompleted = 8,
-    Closed = 9
+    Closed = 9,
+    RefundFailed = 10
 }

@@ -200,6 +200,37 @@ namespace JewelryShop.API.Data
             modelBuilder.Entity<ReturnRequest>(b =>
             {
                 b.HasIndex(x => x.RmaNumber).IsUnique();
+                modelBuilder.Entity<ReturnRequest>(b =>
+                {
+                    b.HasIndex(x => x.RmaNumber).IsUnique();
+                    b.Property(x => x.EstimatedRefundAmount).HasColumnType("numeric(18,2)");
+                    b.Property(x => x.FinalRefundAmount).HasColumnType("numeric(18,2)");
+
+                    b.HasOne(x => x.Order)
+                        .WithMany(o => o.ReturnRequests)
+                        .HasForeignKey(x => x.OrderId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne(x => x.User)
+                        .WithMany()
+                        .HasForeignKey(x => x.UserId)
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasMany(x => x.Lines)
+                        .WithOne(x => x.ReturnRequest)
+                        .HasForeignKey(x => x.ReturnRequestId)
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasMany(x => x.Events)
+                        .WithOne(x => x.ReturnRequest)
+                        .HasForeignKey(x => x.ReturnRequestId)
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasMany(x => x.Shipments)
+                        .WithOne(x => x.ReturnRequest)
+                        .HasForeignKey(x => x.ReturnRequestId)
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
                 b.Property(x => x.EstimatedRefundAmount).HasColumnType("numeric(18,2)");
                 b.Property(x => x.FinalRefundAmount).HasColumnType("numeric(18,2)");
 

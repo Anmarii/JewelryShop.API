@@ -149,7 +149,9 @@ builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IPaymentProviderResolver, PaymentProviderResolver>();
-
+builder.Services.AddScoped<StripeCheckoutSessionStarter>();
+builder.Services.AddScoped<StripeWebhookProcessor>();
+builder.Services.AddScoped<IStripeRefundClient, StripeRefundClient>();
 builder.Services.AddScoped<IPaymentProvider, StripePaymentProvider>();
 builder.Services.AddScoped<IPaymentProvider, PayPalPaymentProvider>();
 builder.Services.AddScoped<ICustomerNumberService, CustomerNumberService>();

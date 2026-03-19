@@ -8,6 +8,8 @@ public class ProcessedWebhookEvent : BaseEntity
     public string StripeEventId { get; set; } = null!;
 
     [MaxLength(64)]
-    public string EventType { get; set; } = null!;
+    public string EventType { get; set; }
+        = null!;
+
 }
 
