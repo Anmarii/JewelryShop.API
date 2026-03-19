@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
+import { formatMoney } from "@/lib/format/money";
+import { ReturnLineTable } from "@/components/returns/ReturnLineTable";
 import {
   getAdminReturnById,
   type UpdateReturnStatusDto,
@@ -108,10 +110,12 @@ export default function AdminReturnDetailsPage() {
     <section className="space-y-6">
       <Card>
         <h1 className="text-2xl font-bold">Zwrot {data.rmaNumber}</h1>
+        <p>Klient: {data.customerName || "-"} ({data.customerEmail || "-"})</p>
         <p>Status: {data.status}</p>
         <p>Refund: {data.refundStatus}</p>
-        <p>Szacowana kwota: {data.estimatedRefundAmount}</p>
-        <p>Finalna kwota: {data.finalRefundAmount ?? "-"}</p>
+        <p>Szacowana kwota: {formatMoney(data.estimatedRefundAmount)}</p>
+        <p>Finalna kwota: {data.finalRefundAmount != null ? formatMoney(data.finalRefundAmount) : "-"}</p>
+        <p>Ilość artykułów: {data.totalItemsQuantity}</p>
 
         <div className="mt-4 flex flex-wrap gap-2">
           <Button disabled={busyAction} onClick={() => setStatus("Approved")}>Akceptuj zgłoszenie</Button>
@@ -124,12 +128,12 @@ export default function AdminReturnDetailsPage() {
 
       <Card>
         <h2 className="mb-3 text-xl font-bold">Linie zwrotu</h2>
+        <ReturnLineTable lines={lines} />
+
         <div className="space-y-3">
           {lines.map((line) => (
             <div key={line.id} className="rounded-xl border border-zinc-200 p-3">
-              <p className="font-medium">{line.productNameSnapshot || line.skuSnapshot}</p>
-              <p>Ilość: {line.quantityRequested}</p>
-              <p>Kwota: {line.lineRefundAmount ?? line.unitPriceSnapshot * line.quantityRequested}</p>
+              <p className="text-sm text-zinc-700">{line.productNameSnapshot || line.skuSnapshot || "Pozycja zwrotu"}</p>
               <div className="mt-2">
                 <Button size="sm" disabled={busyAction} onClick={() => inspectLine(line)}>Inspekcja tej pozycji</Button>
               </div>

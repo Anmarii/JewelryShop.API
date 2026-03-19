@@ -9,6 +9,7 @@ public interface IProductService
     Task<PagedResponse<ProductListItemResponse>> GetProductsAsync(int page, int pageSize, string? collectionSlug = null);
 
     Task<List<CollectionListItemResponse>> GetCollectionsAsync();
+    Task<PagedResponse<CollectionListItemResponse>> GetAdminCollectionsAsync(int page, int pageSize, string? search = null, bool? isActive = null);
 
     Task<CollectionDetailsResponse?> GetCollectionBySlugAsync(string slug);
 

@@ -27,6 +27,7 @@ export type OrderItemDto = {
   id?: string;
   productVariantId: string;
   quantity: number;
+  remainingReturnableQuantity?:number;
   unitPriceSnapshot: number;
   lineTotalSnapshot: number;
   productNameSnapshot?: string;

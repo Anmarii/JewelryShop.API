@@ -13,6 +13,7 @@ public class OrderItemResponse
     public string? MainImageUrl { get; set; }
 
     public int Quantity { get; set; }
+    public int RemainingReturnableQuantity {  get; set; }
     public decimal UnitPriceSnapshot { get; set; }
     public decimal LineTotalSnapshot { get; set; }
 }

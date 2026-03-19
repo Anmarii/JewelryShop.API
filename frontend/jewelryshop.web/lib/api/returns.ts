@@ -52,6 +52,8 @@ export type ReturnRequestDetailsDto = {
   id: string;
   orderId: string;
   rmaNumber: string;
+  customerName?: string | null;
+  customerEmail?: string | null;
   status: string;
   refundStatus: string;
   reason: string;
@@ -59,6 +61,7 @@ export type ReturnRequestDetailsDto = {
   currency: string;
   estimatedRefundAmount: number;
   finalRefundAmount?: number | null;
+  totalItemsQuantity: number;
   requestedAt: string;
   approvedAt?: string | null;
   receivedAt?: string | null;
@@ -72,10 +75,13 @@ export type ReturnRequestListItemDto = {
   id: string;
   orderId: string;
   rmaNumber: string;
+  customerName?: string | null;
+  customerEmail?: string | null;
   status: string;
   refundStatus: string;
   estimatedRefundAmount: number;
   finalRefundAmount?: number | null;
+  totalItemsQuantity: number;
   requestedAt: string;
 };
 
@@ -102,9 +108,10 @@ export async function createReturnRequest(orderId: string, payload: CreateReturn
   });
 }
 
-export async function getAdminReturns(page = 1, pageSize = 20, status?: string) {
+export async function getAdminReturns(page = 1, pageSize = 20, status?: string, search?: string) {
   const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (status) qs.set("status", status);
+  if (search) qs.set("search", search);
 
   return apiFetch<PagedResponse<ReturnRequestListItemDto>>(`/api/admin/returns?${qs.toString()}`, { method: "GET" });
 }

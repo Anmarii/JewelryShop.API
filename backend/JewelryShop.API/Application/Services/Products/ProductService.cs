@@ -105,9 +105,57 @@ public class ProductService : IProductService
                 Name = c.Name,
                 Slug = c.Slug,
                 Description = c.Description,
-                SortOrder = c.SortOrder
+                SortOrder = c.SortOrder,
+                IsActive = c.IsActive
             })
             .ToListAsync();
+    }
+
+    public async Task<PagedResponse<CollectionListItemResponse>> GetAdminCollectionsAsync(int page, int pageSize, string? search = null, bool? isActive = null)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = _db.Collections.AsNoTracking().AsQueryable();
+
+        if (isActive.HasValue)
+            query = query.Where(c => c.IsActive == isActive.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var lowered = search.Trim().ToLower();
+            query = query.Where(c =>
+                c.Name.ToLower().Contains(lowered)
+                || c.Slug.ToLower().Contains(lowered)
+                || (c.Description != null && c.Description.ToLower().Contains(lowered)));
+        }
+
+        query = query
+            .OrderBy(c => c.SortOrder)
+            .ThenBy(c => c.Name);
+
+        var totalItems = await query.CountAsync();
+        var items = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(c => new CollectionListItemResponse
+            {
+                Id = c.Id,
+                Name = c.Name,
+                Slug = c.Slug,
+                Description = c.Description,
+                SortOrder = c.SortOrder,
+                IsActive = c.IsActive
+            })
+            .ToListAsync();
+
+        return new PagedResponse<CollectionListItemResponse>
+        {
+            Page = page,
+            PageSize = pageSize,
+            TotalItems = totalItems,
+            Items = items
+        };
     }
 
     public async Task<CollectionDetailsResponse?> GetCollectionBySlugAsync(string slug)
@@ -389,6 +437,8 @@ public class ProductService : IProductService
             IntroText = entity.IntroText,
             SeoTitle = entity.SeoTitle,
             SeoDescription = entity.SeoDescription,
+            IsActive = entity.IsActive,
+            SortOrder = entity.SortOrder,
             Sections = sections,
             Gallery = gallery,
             Products = products
@@ -468,7 +518,7 @@ public class ProductService : IProductService
             .Include(p => p.Images)
             .Include(p => p.Variants)
                 .ThenInclude(v => v.InventoryItem)
-            .FirstOrDefaultAsync(p => p.Id == id);
+                            .FirstOrDefaultAsync(p => p.Id == id);
 
         if (product is null)
             return null;

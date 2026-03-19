@@ -62,25 +62,52 @@ export function ReturnRequestForm({ orderId, items }: Props) {
   const [createdReturn, setCreatedReturn] = useState<ReturnRequestDetailsDto | null>(null);
   const [lines, setLines] = useState<Record<string, LineState>>({});
 
+  const maxReturnableByItem = useMemo(() => {
+    return validItems.reduce<Record<string, number>>((acc, item) => {
+      const itemId = item.id as string;
+      const remaining = Number.isFinite(item.remainingReturnableQuantity)
+        ? Math.max(0, Math.floor(item.remainingReturnableQuantity as number))
+        : item.quantity;
+
+      acc[itemId] = Math.min(item.quantity, remaining);
+      return acc;
+    }, {});
+  }, [validItems]);
+
   useEffect(() => {
     setLines((prev) => {
       const next: Record<string, LineState> = {};
 
       for (const item of validItems) {
         const itemId = item.id as string;
+        const maxReturnable = maxReturnableByItem[itemId] ?? item.quantity;
+        const previousState = prev[itemId];
+        const sanitizedQuantity = Math.max(
+          1,
+          Math.min(maxReturnable > 0 ? maxReturnable : 1, Number(previousState?.quantity || 1)),
+        );
         next[itemId] = prev[itemId] ?? {
           selected: false,
-          quantity: 1,
+          quantity: maxReturnable > 0 ? sanitizedQuantity : 1,
           reasonCode: "Other",
           note: "",
         };
+
+        if (previousState) {
+          next[itemId] = {
+            ...previousState,
+            selected: maxReturnable > 0 ? previousState.selected : false,
+            quantity: maxReturnable > 0 ? sanitizedQuantity : 1,
+          };
+        }
       }
 
       return next;
     });
-  }, [validItems]);
+  }, [maxReturnableByItem, validItems]);
 
   function toggleLine(orderItemId: string, selected: boolean) {
+    if((maxReturnableByItem[orderItemId] ?? 0) <=0) return;
     setLines((prev) => ({
       ...prev,
       [orderItemId]: { ...prev[orderItemId], selected },
@@ -95,6 +122,7 @@ export function ReturnRequestForm({ orderId, items }: Props) {
   }
 
   function changeQuantity(orderItemId: string, current: number, delta: number, max: number) {
+    if (max <= 0) return;
     const next = Math.max(1, Math.min(max, current + delta));
     updateLine(orderItemId, { quantity: next });
   }
@@ -150,7 +178,8 @@ export function ReturnRequestForm({ orderId, items }: Props) {
         .filter((item) => lines[item.id as string]?.selected)
         .map((item) => {
           const state = lines[item.id as string];
-          const safeQty = Math.max(1, Math.min(item.quantity, Number(state.quantity || 1)));
+          const maxReturnable = maxReturnableByItem[item.id as string] ?? item.quantity;
+          const safeQty = Math.max(1, Math.min(maxReturnable, Number(state.quantity || 1)));
           return {
             orderItemId: item.id as string,
             quantityRequested: safeQty,
@@ -188,6 +217,8 @@ export function ReturnRequestForm({ orderId, items }: Props) {
       <div className="space-y-3">
         {validItems.map((item) => {
           const itemId = item.id as string;
+          const maxReturnable = maxReturnableByItem[itemId] ?? item.quantity;
+          const isUnavailable = maxReturnable <= 0;
           const state = lines[itemId] ?? {
             selected: false,
             quantity: 1,
@@ -197,7 +228,14 @@ export function ReturnRequestForm({ orderId, items }: Props) {
           const imageUrl = resolveImageUrl(item.mainImageUrl);
 
           return (
-            <div key={itemId} className="rounded-2xl border border-zinc-200 bg-white p-4 transition-colors duration-200 hover:border-lime-500">
+            <div
+              key={itemId}
+              className={`rounded-2xl border p-4 transition-colors duration-200 ${
+                isUnavailable
+                  ? "border-zinc-200 bg-zinc-100 opacity-75"
+                  : "border-zinc-200 bg-white hover:border-lime-500"
+              }`}
+            >
               <div className="grid gap-3 md:grid-cols-[96px_1fr]">
                 <div className="relative h-24 w-24 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 transition-colors duration-200 hover:border-orange-400">
                   {imageUrl ? (
@@ -219,7 +257,8 @@ export function ReturnRequestForm({ orderId, items }: Props) {
                     <input
                       type="checkbox"
                       className="mt-1"
-                      checked={state.selected}
+                      checked={state.selected && !isUnavailable}
+                      disabled={isUnavailable}
                       onChange={(e) => toggleLine(itemId, e.target.checked)}
                     />
                     <span className="text-sm text-zinc-700">
@@ -227,19 +266,44 @@ export function ReturnRequestForm({ orderId, items }: Props) {
                     </span>
                   </label>
 
-                  {state.selected && (
+                  <p className="mt-2 text-xs text-zinc-600">
+                    {isUnavailable
+                      ? "Ta pozycja nie jest już dostępna do kolejnego zwrotu."
+                      : `Do zwrotu pozostało: ${maxReturnable}`}
+                  </p>
+
+                  {!isUnavailable && state.selected && (
                     <div className="mt-3 grid gap-3 md:grid-cols-[auto_1fr_1fr] md:items-center">
                       <div className="flex items-center gap-2">
-                        <Button type="button" variant="secondary" size="sm" onClick={() => changeQuantity(itemId, state.quantity, -1, item.quantity)}>-</Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={state.quantity <= 1}
+                          onClick={() => changeQuantity(itemId, state.quantity, -1, maxReturnable)}
+                        >
+                          -
+                        </Button>
                         <Input
                           type="number"
                           min={1}
-                          max={item.quantity}
+                          max={maxReturnable}
                           value={state.quantity}
-                          onChange={(e) => updateLine(itemId, { quantity: Math.max(1, Math.min(item.quantity, Number(e.target.value) || 1)) })}
+                          onChange={(e) =>
+                            updateLine(itemId, {
+                              quantity: Math.max(1, Math.min(maxReturnable, Number(e.target.value) || 1)),
+                            })}
                           className="w-20 text-center"
                         />
-                        <Button type="button" variant="secondary" size="sm" onClick={() => changeQuantity(itemId, state.quantity, 1, item.quantity)}>+</Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={state.quantity >= maxReturnable}
+                          onClick={() => changeQuantity(itemId, state.quantity, 1, maxReturnable)}
+                        >
+                          +
+                        </Button>
                       </div>
 
                       <select

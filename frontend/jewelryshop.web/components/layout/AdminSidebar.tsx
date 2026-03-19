@@ -21,6 +21,9 @@ export function AdminSidebar() {
         <Link href="/admin/orders" className="rounded-xl px-3 py-2 text-slate-300 hover:bg-slate-900 hover:text-white">
           Zamówienia
         </Link>
+        <Link href="/admin/collections" className="rounded-xl px-3 py-2 text-slate-300 hover:bg-slate-900 hover:text-white">
+          Kolekcje
+        </Link>
          <Link href="/admin/returns" className="rounded-xl px-3 py-2 text-slate-300 hover:bg-slate-900 hover:text-white">
           Zwroty
         </Link>

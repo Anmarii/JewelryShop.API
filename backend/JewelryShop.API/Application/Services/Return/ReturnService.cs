@@ -17,7 +17,7 @@ public class ReturnService : IReturnService
     public ReturnService(AppDbContext db, IStripeRefundClient stripeRefundClient)
     {
         _db = db;
-       _stripeRefundClient = stripeRefundClient;
+        _stripeRefundClient = stripeRefundClient;
     }
 
     public async Task<ReturnRequestDetailsDto> CreateReturnRequestAsync(Guid userId, Guid orderId, CreateReturnRequestDto request)
@@ -39,6 +39,46 @@ public class ReturnService : IReturnService
         var returnWindowEndsAt = order.PaidAt.Value.AddDays(30);
         if (now > returnWindowEndsAt)
             throw new ReturnValidationException("Termin zwrotu minął. Zwrot można zgłosić do 30 dni od opłacenia zamówienia.");
+
+        var activeStatuses = new[]
+        {
+            ReturnStatus.Requested,
+            ReturnStatus.Approved,
+            ReturnStatus.InTransit,
+            ReturnStatus.Received,
+            ReturnStatus.Inspected,
+            ReturnStatus.Completed,
+        };
+
+        var alreadyRequestedByItem = await _db.ReturnRequestLines
+            .AsNoTracking()
+            .Where(l => l.ReturnRequest.OrderId == order.Id
+                        && activeStatuses.Contains(l.ReturnRequest.Status))
+            .GroupBy(l => l.OrderItemId)
+            .Select(g => new
+            {
+                OrderItemId = g.Key,
+                Quantity = g.Sum(x => x.QuantityRequested)
+            })
+            .ToDictionaryAsync(x => x.OrderItemId, x => x.Quantity);
+
+        var requestedInPayloadByItem = request.Lines
+            .GroupBy(x => x.OrderItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.QuantityRequested));
+
+        foreach (var (orderItemId, requestedQty) in requestedInPayloadByItem)
+        {
+            var orderItem = order.Items.FirstOrDefault(i => i.Id == orderItemId)
+                ?? throw new ReturnValidationException($"Order item '{orderItemId}' was not found in order.");
+
+            alreadyRequestedByItem.TryGetValue(orderItemId, out var alreadyRequestedQty);
+            var remainingQty = orderItem.Quantity - alreadyRequestedQty;
+
+            if (requestedQty > remainingQty)
+                throw new ReturnValidationException(
+                    $"Order item '{orderItemId}' exceeds remaining returnable quantity. Remaining: {Math.Max(remainingQty, 0)}.");
+        }
+
         var returnRequest = new ReturnRequest
         {
             Id = Guid.NewGuid(),
@@ -129,7 +169,7 @@ public class ReturnService : IReturnService
         return details;
     }
 
-    public async Task<PagedResponse<ReturnRequestListItemDto>> GetAdminReturnsAsync(int page, int pageSize, string? status)
+    public async Task<PagedResponse<ReturnRequestListItemDto>> GetAdminReturnsAsync(int page, int pageSize, string? status, string? search)
     {
         page = page < 1 ? 1 : page;
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -138,6 +178,17 @@ public class ReturnService : IReturnService
 
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ReturnStatus>(status, true, out var parsed))
             query = query.Where(r => r.Status == parsed);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            var loweredTerm = term.ToLower();
+            query = query.Where(r =>
+                r.RmaNumber.ToLower().Contains(loweredTerm)
+                || r.Order.OrderNumber.ToLower().Contains(loweredTerm)
+                || (r.Order.CustomerName != null && r.Order.CustomerName.ToLower().Contains(loweredTerm))
+                || r.Order.CustomerEmail.ToLower().Contains(loweredTerm));
+        }
 
         query = query.OrderByDescending(r => r.RequestedAt);
         var total = await query.CountAsync();
@@ -423,10 +474,13 @@ public class ReturnService : IReturnService
         Id = r.Id,
         OrderId = r.OrderId,
         RmaNumber = r.RmaNumber,
+        CustomerName = r.Order.CustomerName ?? r.Order.BillingAddress.FullName,
+        CustomerEmail = r.Order.CustomerEmail,
         Status = r.Status.ToString(),
         RefundStatus = r.RefundStatus.ToString(),
         EstimatedRefundAmount = r.EstimatedRefundAmount,
         FinalRefundAmount = r.FinalRefundAmount,
+        TotalItemsQuantity = r.Lines.Sum(l => l.QuantityRequested),
         ProviderRefundId = r.ProviderRefundId,
         ProviderRefundStatus = r.ProviderRefundStatus,
         RequestedAt = r.RequestedAt,
@@ -439,6 +493,8 @@ public class ReturnService : IReturnService
             Id = r.Id,
             OrderId = r.OrderId,
             RmaNumber = r.RmaNumber,
+            CustomerName = r.Order.CustomerName ?? r.Order.BillingAddress.FullName,
+            CustomerEmail = r.Order.CustomerEmail,
             Status = r.Status.ToString(),
             RefundStatus = r.RefundStatus.ToString(),
             Reason = r.Reason,
@@ -446,6 +502,7 @@ public class ReturnService : IReturnService
             Currency = r.Currency,
             EstimatedRefundAmount = r.EstimatedRefundAmount,
             FinalRefundAmount = r.FinalRefundAmount,
+            TotalItemsQuantity = r.Lines.Sum(l => l.QuantityRequested),
             ProviderRefundId = r.ProviderRefundId,
             ProviderRefundStatus = r.ProviderRefundStatus,
             RequestedAt = r.RequestedAt,
@@ -457,6 +514,13 @@ public class ReturnService : IReturnService
                 Id = l.Id,
                 OrderItemId = l.OrderItemId,
                 ProductVariantId = l.ProductVariantId,
+                ProductNameSnapshot = l.OrderItem.ProductNameSnapshot,
+                SkuSnapshot = l.OrderItem.SkuSnapshot,
+                MainImageUrl = l.ProductVariant.Product.Images
+                    .OrderBy(img => img.IsMain ? 0 : 1)
+                    .ThenBy(img => img.SortOrder)
+                    .Select(img => img.Url)
+                    .FirstOrDefault(),
                 QuantityRequested = l.QuantityRequested,
                 QuantityApproved = l.QuantityApproved,
                 QuantityReceived = l.QuantityReceived,

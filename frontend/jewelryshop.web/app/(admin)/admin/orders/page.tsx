@@ -22,6 +22,9 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<AdminOrderListItemDto[]>([]);
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
   const [fulfillmentStatusFilter, setFulfillmentStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const pageSize = 20;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,10 +36,11 @@ export default function AdminOrdersPage() {
       setError(null);
 
       try {
-        const result = await getAdminOrders(1, 50, paymentStatusFilter || undefined, fulfillmentStatusFilter || undefined);
+        const result = await getAdminOrders(page, pageSize, paymentStatusFilter || undefined, fulfillmentStatusFilter || undefined);
         if (cancelled) return;
 
         setOrders(result.items ?? []);
+        setTotalItems(result.totalItems ?? 0);
       } catch (e: unknown) {
         if (cancelled) return;
 
@@ -56,7 +60,9 @@ export default function AdminOrdersPage() {
     return () => {
       cancelled = true;
     };
-  }, [paymentStatusFilter, fulfillmentStatusFilter]);
+  }, [fulfillmentStatusFilter, page, paymentStatusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
   return (
     <section className="space-y-6">
@@ -70,7 +76,10 @@ export default function AdminOrdersPage() {
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={paymentStatusFilter}
-              onChange={(e) => setPaymentStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setPaymentStatusFilter(e.target.value);
+                setPage(1);
+              }}
               className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700"
             >
               {paymentOptions.map((status) => (
@@ -82,7 +91,10 @@ export default function AdminOrdersPage() {
 
         <select
               value={fulfillmentStatusFilter}
-              onChange={(e) => setFulfillmentStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setFulfillmentStatusFilter(e.target.value);
+                setPage(1);
+              }}
               className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700"
             >
               {fulfillmentOptions.map((status) => (
@@ -128,6 +140,32 @@ export default function AdminOrdersPage() {
               </div>
             </Card>
           ))}
+
+          <Card className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-zinc-600">
+                Strona {page} / {totalPages} • Łącznie zamówień: {totalItems}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Poprzednia
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Następna
+                </button>
+              </div>
+            </div>
+          </Card>
         </div>
       )}
     </section>

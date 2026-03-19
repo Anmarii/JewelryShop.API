@@ -19,9 +19,13 @@ public class AdminReturnsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult> Get([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? status = null)
+    public async Task<ActionResult> Get(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? status = null,
+        [FromQuery] string? search = null)
     {
-        var result = await _returns.GetAdminReturnsAsync(page, pageSize, status);
+        var result = await _returns.GetAdminReturnsAsync(page, pageSize, status, search);
         return Ok(result);
     }
 

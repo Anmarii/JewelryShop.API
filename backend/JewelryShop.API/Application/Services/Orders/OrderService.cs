@@ -35,7 +35,7 @@ public sealed class OrderService : IOrderService
         if (DateTime.UtcNow > order.PublicTokenExpiresAt)
             return null;
 
-        return MapOrder(order);
+        return await MapOrderAsync(order);
     }
 
     public async Task<OrderDetailsResponse> CheckoutAsync(Guid? userId, Guid? cartIdFromCookie, CheckoutOrderRequest request)
@@ -244,7 +244,7 @@ public sealed class OrderService : IOrderService
             .Where(o => o.Id == orderId && (isAdmin || o.UserId == userId))
             .FirstOrDefaultAsync();
 
-        return order is null ? null : MapOrder(order);
+        return order is null ? null : await MapOrderAsync(order);
     }
 
     private IQueryable<Order> LoadOrderQuery()
@@ -264,7 +264,7 @@ public sealed class OrderService : IOrderService
         var order = await LoadOrderQuery().FirstOrDefaultAsync(o => o.Id == orderId)
             ?? throw new OrderNotFoundException(orderId);
 
-        return MapOrder(order);
+        return await MapOrderAsync(order);
     }
 
     private static (OrderAddressDto BillingAddress, OrderAddressDto ShippingAddress)
@@ -373,8 +373,30 @@ public sealed class OrderService : IOrderService
         return $"JS-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(100000, 999999)}";
     }
 
-    private static OrderDetailsResponse MapOrder(Order order)
+    private async Task<OrderDetailsResponse> MapOrderAsync(Order order)
     {
+        var activeReturnStatuses = new[]
+        {
+            ReturnStatus.Requested,
+            ReturnStatus.Approved,
+            ReturnStatus.InTransit,
+            ReturnStatus.Received,
+            ReturnStatus.Inspected,
+            ReturnStatus.Completed
+        };
+
+        var alreadyRequestedByItem = await _db.ReturnRequestLines
+            .AsNoTracking()
+            .Where(l => l.ReturnRequest.OrderId == order.Id
+                        && activeReturnStatuses.Contains(l.ReturnRequest.Status))
+            .GroupBy(l => l.OrderItemId)
+            .Select(g => new
+            {
+                OrderItemId = g.Key,
+                Quantity = g.Sum(x => x.QuantityRequested)
+            })
+            .ToDictionaryAsync(x => x.OrderItemId, x => x.Quantity);
+
         return new OrderDetailsResponse
         {
             Id = order.Id,
@@ -428,6 +450,7 @@ public sealed class OrderService : IOrderService
                 Id = i.Id,
                 ProductVariantId = i.ProductVariantId,
                 Quantity = i.Quantity,
+                RemainingReturnableQuantity = Math.Max( i.Quantity - alreadyRequestedByItem.GetValueOrDefault(i.Id, 0),0),
                 UnitPriceSnapshot = i.UnitPriceSnapshot,
                 LineTotalSnapshot = i.LineTotalSnapshot,
                 ProductNameSnapshot = i.ProductNameSnapshot,

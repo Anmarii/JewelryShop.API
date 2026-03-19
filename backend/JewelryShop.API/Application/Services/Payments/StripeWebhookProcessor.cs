@@ -434,18 +434,16 @@ public sealed class StripeWebhookProcessor
             ApplyRefundProviderData(entity, data);
 
             var resolution = ResolveRefundOutcome(entity, data);
-            Console.WriteLine(
-    $"[REFUND WEBHOOK] Resolution. NewStatus={resolution.NewRefundStatus}, Completed={resolution.MarkAsCompleted}, Failed={resolution.MarkAsFailed}, Pending={resolution.MarkAsPendingEvent}, FinalAmount={resolution.FinalRefundAmount}");
+            
             ApplyRefundOutcome(entity, resolution);
-            Console.WriteLine(
-    $"[REFUND WEBHOOK] AFTER ApplyRefundOutcome. RefundStatus={entity.RefundStatus}, FinalAmount={entity.FinalRefundAmount}");
+            
             if (resolution.MarkAsCompleted)
             {
-                Console.WriteLine("[REFUND WEBHOOK] Entered COMPLETED branch");
                 var wasAlreadyCompleted = previousRefundStatus is ReturnRefundStatus.Full or ReturnRefundStatus.Partial;
 
                 if (!wasAlreadyCompleted)
                 {
+                    await RestockReturnedItemAsync(entity);
                     _db.ReturnRequestEvents.Add(new ReturnRequestEvent
                     {
                         Id = Guid.NewGuid(),
@@ -463,7 +461,21 @@ public sealed class StripeWebhookProcessor
                 var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == entity.OrderId);
                 if (order is not null)
                 {
-                    order.PaymentStatus = entity.RefundStatus == ReturnRefundStatus.Full
+                    var refundedTotal = await _db.ReturnRequests
+                    .AsNoTracking()
+                    .Where(r => r.OrderId == order.Id
+                    && r.Status == ReturnStatus.Completed
+                    && (r.RefundStatus == ReturnRefundStatus.Full
+                    || r.RefundStatus == ReturnRefundStatus.Partial))
+                    .SumAsync(r => r.FinalRefundAmount ?? 0);
+
+                    var isOrderFullyRefunded = refundedTotal >= order.TotalAmount;
+
+                    entity.RefundStatus = isOrderFullyRefunded
+                        ? ReturnRefundStatus.Full
+                        : ReturnRefundStatus.Partial;
+
+                    order.PaymentStatus = isOrderFullyRefunded
                         ? PaymentStatus.Refunded
                         : PaymentStatus.PartiallyRefunded;
 
@@ -472,7 +484,7 @@ public sealed class StripeWebhookProcessor
             }
             else if (resolution.MarkAsFailed)
             {
-                Console.WriteLine("[REFUND WEBHOOK] Entered FAILED branch");
+                
                 var wasAlreadyFailed = previousRefundStatus == ReturnRefundStatus.Failed;
 
                 if (!wasAlreadyFailed)
@@ -490,7 +502,7 @@ public sealed class StripeWebhookProcessor
             }
             else if (resolution.MarkAsPendingEvent)
             {
-                Console.WriteLine("[REFUND WEBHOOK] Entered PENDING branch");
+                
                 var providerRefundId = entity.ProviderRefundId;
 
                 var hasPendingEvent = !string.IsNullOrWhiteSpace(providerRefundId) &&
@@ -541,13 +553,13 @@ public sealed class StripeWebhookProcessor
                 CreatedAt = DateTime.UtcNow
             });
 
-            Console.WriteLine("[REFUND WEBHOOK] Saving changes to DB");
+            
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[REFUND WEBHOOK] ERROR: {ex}");
+            
             await tx.RollbackAsync();
             throw;
         }
@@ -566,6 +578,7 @@ public sealed class StripeWebhookProcessor
     {
         var query = _db.ReturnRequests
             .Include(r => r.Events)
+            .Include(r => r.Lines)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(refundId))
@@ -707,52 +720,7 @@ public sealed class StripeWebhookProcessor
             FinalRefundAmount: entity.FinalRefundAmount
         );
     }
-    //private static (string? RefundId, string? ProviderPaymentId, string ProviderStatus, decimal? Amount, string? Currency, Guid? ReturnRequestId)
-    //    ExtractRefundData(Event stripeEvent, string eventType)
-    //{
-    //    if (stripeEvent.Data.Object is Refund refund)
-    //    {
-    //        Guid? returnRequestId = null;
-    //        if (refund.Metadata is not null
-    //            && refund.Metadata.TryGetValue("returnRequestId", out var returnRequestRaw)
-    //            && Guid.TryParse(returnRequestRaw, out var parsedReturnId))
-    //        {
-    //            returnRequestId = parsedReturnId;
-    //        }
-
-    //        return (
-    //            refund.Id,
-    //            refund.PaymentIntentId,
-    //            refund.Status ?? "unknown",
-    //            Convert.ToDecimal(refund.Amount) / 100m,
-    //            refund.Currency,
-    //            returnRequestId);
-    //    }
-
-    //    if (stripeEvent.Data.Object is Charge charge)
-    //    {
-    //        var latestRefund = charge.Refunds?.Data?.OrderByDescending(r => r.Created).FirstOrDefault();
-
-    //        Guid? returnRequestId = null;
-    //        if (latestRefund?.Metadata is not null
-    //            && latestRefund.Metadata.TryGetValue("returnRequestId", out var returnRequestRaw)
-    //            && Guid.TryParse(returnRequestRaw, out var parsedReturnId))
-    //        {
-    //            returnRequestId = parsedReturnId;
-    //        }
-
-    //        return (
-    //            latestRefund?.Id,
-    //            charge.PaymentIntentId,
-    //            latestRefund?.Status ?? (eventType == "charge.refunded" ? "succeeded" : "unknown"),
-    //            Convert.ToDecimal(charge.AmountRefunded) / 100m,
-    //            charge.Currency,
-    //            returnRequestId);
-    //    }
-
-    //    throw new StripeWebhookPayloadException($"Unsupported Stripe refund payload: {stripeEvent.Data.Object?.GetType().Name}");
-    //}
-
+    
     private async Task TrySendRefundSucceededEmailAsync(Guid completedReturnId)
     {
         var returnEntity = await _db.ReturnRequests
@@ -782,6 +750,44 @@ public sealed class StripeWebhookProcessor
         {
         }
     }
+
+    private async Task RestockReturnedItemAsync(ReturnRequest entity)
+    {
+        foreach (var line in entity.Lines) {
+            //var quantityToRestock = line.QuantityReceived
+            //    ?? line.QuantityApproved
+            //    ?? line.QuantityRequested;
+            int quantityToRestock;
+
+            if (line.QuantityReceived.HasValue && line.QuantityReceived.Value > 0)
+                quantityToRestock = line.QuantityReceived.Value;
+            else if (line.QuantityApproved.HasValue && line.QuantityApproved.Value > 0)
+                quantityToRestock = line.QuantityApproved.Value;
+            else
+                quantityToRestock = line.QuantityRequested;
+
+            if (quantityToRestock <= 0)
+                continue;
+
+            var inventory = await _db.InventoryItems
+                .FirstOrDefaultAsync(i => i.ProductVariantId == line.ProductVariantId);
+
+            if (inventory is null)
+            {
+                _db.InventoryItems.Add(new InventoryItem
+                {
+                    Id = Guid.NewGuid(),
+                    ProductVariantId = line.ProductVariantId,
+                    Quantity = quantityToRestock,
+                    CreatedAt = DateTime.UtcNow,
+                });
+
+                continue;
+            }
+            inventory.Quantity += quantityToRestock;
+            inventory.UpdatedAt = DateTime.UtcNow;
+        }
+        }
 
     private async Task CloseAndClearCartAsync(Guid? cartId)
     {

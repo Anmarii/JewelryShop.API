@@ -20,6 +20,8 @@ public sealed class CollectionDetailsResponse
 
     public string? SeoTitle { get; init; }
     public string? SeoDescription { get; init; }
+    public bool IsActive { get; init; }
+    public int SortOrder { get; init; }
 
     public required IReadOnlyList<CollectionSectionResponse> Sections { get; init; }
     public required IReadOnlyList<CollectionMediaResponse> Gallery { get; init; }

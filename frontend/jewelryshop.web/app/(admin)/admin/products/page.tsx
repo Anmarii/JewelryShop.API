@@ -9,6 +9,9 @@ import { getProducts, ProductListItem } from "@/lib/api/products";
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<ProductListItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const pageSize = 20;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,9 +23,10 @@ export default function AdminProductsPage() {
       setError(null);
 
       try {
-        const response = await getProducts(1, 50);
+        const response = await getProducts(page, pageSize);
         if (!isActive) return;
         setProducts(response.items);
+        setTotalItems(response.totalItems ?? 0);
       } catch (err) {
         if (!isActive) return;
 
@@ -43,7 +47,9 @@ export default function AdminProductsPage() {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [page]);
+
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
   return (
     <section className="space-y-6">
@@ -91,6 +97,32 @@ export default function AdminProductsPage() {
               </div>
             </Card>
           ))}
+
+          <Card className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-zinc-600">
+                Strona {page} / {totalPages} • Łącznie produktów: {totalItems}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Poprzednia
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Następna
+                </button>
+              </div>
+            </div>
+          </Card>
         </div>
       ) : null}
     </section>

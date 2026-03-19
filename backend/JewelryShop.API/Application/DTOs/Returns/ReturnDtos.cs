@@ -20,10 +20,13 @@ public class ReturnRequestListItemDto
     public Guid Id { get; init; }
     public Guid OrderId { get; init; }
     public required string RmaNumber { get; init; }
+    public string? CustomerName { get; init; }
+    public string? CustomerEmail { get; init; }
     public required string Status { get; init; }
     public required string RefundStatus { get; init; }
     public decimal EstimatedRefundAmount { get; init; }
     public decimal? FinalRefundAmount { get; init; }
+    public int TotalItemsQuantity { get; init; }
     public string? ProviderRefundId { get; init; }
     public string? ProviderRefundStatus { get; init; }
     public DateTime RequestedAt { get; init; }
@@ -34,6 +37,8 @@ public class ReturnRequestDetailsDto
     public Guid Id { get; init; }
     public Guid OrderId { get; init; }
     public required string RmaNumber { get; init; }
+    public string? CustomerName { get; init; }
+    public string? CustomerEmail { get; init; }
     public required string Status { get; init; }
     public required string RefundStatus { get; init; }
     public required string Reason { get; init; }
@@ -41,6 +46,7 @@ public class ReturnRequestDetailsDto
     public string Currency { get; init; } = "EUR";
     public decimal EstimatedRefundAmount { get; init; }
     public decimal? FinalRefundAmount { get; init; }
+    public int TotalItemsQuantity { get; init; }
     public string? ProviderRefundId { get; init; }
     public string? ProviderRefundStatus { get; init; }
     public DateTime RequestedAt { get; init; }
@@ -57,6 +63,9 @@ public class ReturnRequestLineDto
     public Guid Id { get; init; }
     public Guid OrderItemId { get; init; }
     public Guid ProductVariantId { get; init; }
+    public string? ProductNameSnapshot { get; init; }
+    public string? SkuSnapshot { get; init; }
+    public string? MainImageUrl { get; init; }
     public int QuantityRequested { get; init; }
     public int? QuantityApproved { get; init; }
     public int? QuantityReceived { get; init; }

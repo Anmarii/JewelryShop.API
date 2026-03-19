@@ -18,6 +18,17 @@ public class AdminCollectionsController : ControllerBase
         _productService = productService;
     }
 
+    [HttpGet]
+    public async Task<ActionResult> Get(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? search = null,
+        [FromQuery] bool? isActive = null)
+    {
+        var result = await _productService.GetAdminCollectionsAsync(page, pageSize, search, isActive);
+        return Ok(result);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CollectionDetailsResponse>> GetById(Guid id)
     {
