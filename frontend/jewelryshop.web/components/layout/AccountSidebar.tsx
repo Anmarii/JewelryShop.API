@@ -7,7 +7,7 @@ const accountLinks = [
   { href: "/account", label: "Panel klienta" },
   { href: "/account/orders", label: "Moje zamówienia" },
   { href: "/account/returns", label: "Moje zwroty" },
-  { href: "/account/messages", label: "Wiadomości" },
+  { href: "/account/message", label: "Wiadomości" },
   { href: "/account/points", label: "Moje punkty" },
 ];
 
@@ -38,3 +38,5 @@ export function AccountSidebar() {
     </aside>
   );
 }
+
+export default AccountSidebar;

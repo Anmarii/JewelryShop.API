@@ -28,6 +28,7 @@ export type ProductVariant = {
 
 export type ProductDetails = ProductListItem & {
   isActive: boolean;
+  metaDescription?: string | null;
   imageUrls: string[];
   variants: ProductVariant[];
   quantity: number;
@@ -88,6 +89,24 @@ export async function getCollections() {
 
 export async function getProductBySlug(slug: string) {
   return apiFetch<ProductDetails>(`/api/products/${slug}`);
+}
+
+export async function getAdminProductById(id: string) {
+  return apiFetch<ProductDetails>(`/api/admin/products/${id}`);
+}
+
+export type UpdateProductRequest = {
+  name: string;
+  description?: string | null;
+  metaDescription?: string | null;
+  isActive: boolean;
+};
+
+export async function updateAdminProduct(id: string, payload: UpdateProductRequest) {
+  return apiFetch<ProductDetails>(`/api/admin/products/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function createProduct(payload: CreateProductRequest) {
