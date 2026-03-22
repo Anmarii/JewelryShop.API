@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { getOrderById, getPublicOrderByToken, cancelPublicOrder } from "@/lib/api/orders";
+import { getOrderById, getPublicOrderByToken, cancelPublicOrder, restoreCartFromPublicOrder } from "@/lib/api/orders";
 import { normalizeOrderStatus } from "@/lib/orders/normalizeStatus";
 import type { OrderDetailsDto } from "@/lib/api/orders";
 import { ApiError } from "@/lib/api/client";
@@ -40,6 +40,7 @@ export default function OrderClient({
   const [normalizedStatus, setNormalizedStatus] = useState<string>("PendingPayment");
   const resolvedToken = accessToken;
   const [busy, setBusy] = useState(false);
+  const [restoringCart, setRestoringCart] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -278,12 +279,23 @@ export default function OrderClient({
                   </button>
                 )}
               {!isPaymentClosed(data.paymentStatus) && (
-                  <Link
-                    href="/cart"
+                  <button
+                    type="button"
+                    disabled={busy || restoringCart}
+                    onClick={async () => {
+                      if (!resolvedToken) return;
+                      setRestoringCart(true);
+                      try {
+                        await restoreCartFromPublicOrder(orderId, resolvedToken);
+                        window.location.href = "/cart";
+                      } finally {
+                        setRestoringCart(false);
+                      }
+                    }}
                     className="rounded-xl border border-slate-600 px-3 py-2 text-slate-100"
                   >
-                    Wróć do koszyka
-                  </Link>
+                    {restoringCart ? "Przywracanie koszyka..." : "Wróć do koszyka tego zamówienia"}
+                  </button>
                 )}
               </div>
             </div>

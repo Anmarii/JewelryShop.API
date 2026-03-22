@@ -23,6 +23,15 @@ export type CheckoutOrderRequest = {
   shippingAddress?: OrderAddressDto;
 };
 
+export type CheckoutPrefillDto = {
+  pendingOrderId?: string | null;
+  customerEmail: string;
+  customerName?: string | null;
+  shippingMethodCode: string;
+  shippingAddress: OrderAddressDto;
+  billingAddress: OrderAddressDto;
+};
+
 export type OrderItemDto = {
   id?: string;
   productVariantId: string;
@@ -144,6 +153,12 @@ export async function checkoutOrder(req: CheckoutOrderRequest) {
   return apiFetch<OrderDetailsDto>("/api/orders/checkout", {
     method: "POST",
     body: JSON.stringify(req),
+  });
+}
+
+export async function getCheckoutPrefill() {
+  return apiFetch<CheckoutPrefillDto | undefined>("/api/orders/checkout-prefill", {
+    method: "GET",
   });
 }
 

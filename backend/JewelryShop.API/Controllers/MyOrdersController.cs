@@ -37,13 +37,13 @@ public class MyOrdersController : ControllerBase
             CartCookieName,
             cartId.ToString(),
             new CookieOptions
-            { 
+            {
                 HttpOnly = true,
                 Secure = Request.IsHttps,
                 SameSite = SameSiteMode.Lax,
                 Expires = DateTimeOffset.UtcNow.AddDays(30),
                 Path = "/"
-                });
+            });
     }
 
     [HttpGet]
@@ -200,7 +200,6 @@ public class MyOrdersController : ControllerBase
         if (userId is null) return Unauthorized();
 
         var order = await _db.Orders
-            .AsNoTracking()
             .Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
         if (order is null) return NotFound();
@@ -213,7 +212,7 @@ public class MyOrdersController : ControllerBase
             IsCheckedOut = false,
             UpdatedAt = now,
         };
-        foreach(var item in order.Items)
+        foreach (var item in order.Items)
         {
             cart.Items.Add(new CartItem
             {
@@ -228,11 +227,13 @@ public class MyOrdersController : ControllerBase
         }
 
         _db.Carts.Add(cart);
-        await _db.SaveChangesAsync();   
+        order.CartId = cart.Id;
+        order.UpdatedAt = now;
+        await _db.SaveChangesAsync();
         SetCartCookie(cart.Id);
 
         return NoContent();
-}
+    }
     private static OrderStatusHistory NewHistory(Guid orderId, string field, string? oldValue, string newValue, string? comment, string changedBy, DateTime now)
     {
         return new OrderStatusHistory

@@ -48,8 +48,28 @@ public sealed class AccountAuthService : IAccountAuthService
             CreatedAt = DateTime.UtcNow
         };
 
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
         _db.Users.Add(user);
         await _db.SaveChangesAsync(ct);
+
+        var unclaimedOrders = await _db.Orders
+            .Where(o => o.UserId == null && o.CustomerEmail == email)
+            .ToListAsync(ct);
+
+        if (unclaimedOrders.Count > 0)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var order in unclaimedOrders)
+            {
+                order.UserId = user.Id;
+                order.UpdatedAt = now;
+            }
+
+            await _db.SaveChangesAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
 
         var role = NormalizeRole(user.Role);
         var token = _jwt.CreateToken(user.Id, user.Email, role);

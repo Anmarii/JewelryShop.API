@@ -152,7 +152,7 @@ public sealed class StripeWebhookProcessor
                 payment.Status = PaymentStatus.Paid;
                 payment.UpdatedAt = DateTime.UtcNow;
 
-                await CloseAndClearCartAsync(order.CartId);
+                await CloseAndClearCartAsync(order);
 
                 _db.ProcessedWebhookEvents.Add(new ProcessedWebhookEvent
                 {
@@ -202,7 +202,7 @@ public sealed class StripeWebhookProcessor
                 payment.PaidAt ??= DateTime.UtcNow;
                 payment.UpdatedAt = DateTime.UtcNow;
 
-                await CloseAndClearCartAsync(order.CartId);
+                await CloseAndClearCartAsync(order);
 
                 if (order.ClaimEmailSentAt is null && !string.IsNullOrWhiteSpace(order.CustomerEmail))
                 {
@@ -434,9 +434,9 @@ public sealed class StripeWebhookProcessor
             ApplyRefundProviderData(entity, data);
 
             var resolution = ResolveRefundOutcome(entity, data);
-            
+
             ApplyRefundOutcome(entity, resolution);
-            
+
             if (resolution.MarkAsCompleted)
             {
                 var wasAlreadyCompleted = previousRefundStatus is ReturnRefundStatus.Full or ReturnRefundStatus.Partial;
@@ -484,7 +484,7 @@ public sealed class StripeWebhookProcessor
             }
             else if (resolution.MarkAsFailed)
             {
-                
+
                 var wasAlreadyFailed = previousRefundStatus == ReturnRefundStatus.Failed;
 
                 if (!wasAlreadyFailed)
@@ -502,7 +502,7 @@ public sealed class StripeWebhookProcessor
             }
             else if (resolution.MarkAsPendingEvent)
             {
-                
+
                 var providerRefundId = entity.ProviderRefundId;
 
                 var hasPendingEvent = !string.IsNullOrWhiteSpace(providerRefundId) &&
@@ -553,13 +553,13 @@ public sealed class StripeWebhookProcessor
                 CreatedAt = DateTime.UtcNow
             });
 
-            
+
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
         }
         catch (Exception ex)
         {
-            
+
             await tx.RollbackAsync();
             throw;
         }
@@ -626,7 +626,7 @@ public sealed class StripeWebhookProcessor
         entity.UpdatedAt = DateTime.UtcNow;
     }
 
-   
+
 
     private static void ApplyRefundOutcome(ReturnRequest entity, RefundResolution resolution)
     {
@@ -720,7 +720,7 @@ public sealed class StripeWebhookProcessor
             FinalRefundAmount: entity.FinalRefundAmount
         );
     }
-    
+
     private async Task TrySendRefundSucceededEmailAsync(Guid completedReturnId)
     {
         var returnEntity = await _db.ReturnRequests
@@ -753,7 +753,8 @@ public sealed class StripeWebhookProcessor
 
     private async Task RestockReturnedItemAsync(ReturnRequest entity)
     {
-        foreach (var line in entity.Lines) {
+        foreach (var line in entity.Lines)
+        {
             //var quantityToRestock = line.QuantityReceived
             //    ?? line.QuantityApproved
             //    ?? line.QuantityRequested;
@@ -787,27 +788,44 @@ public sealed class StripeWebhookProcessor
             inventory.Quantity += quantityToRestock;
             inventory.UpdatedAt = DateTime.UtcNow;
         }
-        }
+    }
 
-    private async Task CloseAndClearCartAsync(Guid? cartId)
+    private async Task CloseAndClearCartAsync(Order order)
     {
-        if (cartId is null)
-            return;
+        var cartIds = new HashSet<Guid>();
 
-        var cart = await _db.Carts
-            .Include(c => c.Items)
-            .FirstOrDefaultAsync(c => c.Id == cartId.Value);
+        if (order.CartId.HasValue)
+            cartIds.Add(order.CartId.Value);
 
-        if (cart is null)
-            return;
-
-        if (cart.Items.Count > 0)
+        if (order.UserId.HasValue)
         {
-            _db.CartItems.RemoveRange(cart.Items);
-            cart.Items.Clear();
+            var activeUserCartIds = await _db.Carts
+                .Where(c => c.UserId == order.UserId.Value && !c.IsCheckedOut)
+                .Select(c => c.Id)
+                .ToListAsync();
+
+            foreach (var id in activeUserCartIds)
+                cartIds.Add(id);
         }
 
-        cart.UpdatedAt = DateTime.UtcNow;
+        if (cartIds.Count == 0)
+            return;
+
+        var carts = await _db.Carts
+            .Include(c => c.Items)
+            .Where(c => cartIds.Contains(c.Id))
+            .ToListAsync();
+
+        foreach (var cart in carts)
+        {
+            if (cart.Items.Count > 0)
+            {
+                _db.CartItems.RemoveRange(cart.Items);
+                cart.Items.Clear();
+            }
+
+            cart.UpdatedAt = DateTime.UtcNow;
+        }
     }
 
     private async Task MarkWebhookProcessedAsync(string eventId, string eventType)

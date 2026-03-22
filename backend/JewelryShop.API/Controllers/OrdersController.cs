@@ -87,6 +87,70 @@ public class OrdersController : ControllerBase
         return Ok(order);
     }
 
+    [HttpGet("checkout-prefill")]
+    [AllowAnonymous]
+    public async Task<ActionResult<CheckoutPrefillResponse>> GetCheckoutPrefill()
+    {
+        var userId = User.GetUserId();
+        var cartIdFromCookie = GetCartIdFromCookieOrNull(userId);
+
+        IQueryable<Order> query;
+        if (userId.HasValue)
+        {
+            query = _db.Orders.Where(o => o.UserId == userId.Value);
+        }
+        else if (cartIdFromCookie.HasValue)
+        {
+            query = _db.Orders.Where(o => o.CartId == cartIdFromCookie.Value);
+        }
+        else
+        {
+            return NoContent();
+        }
+
+        var order = await query
+            .AsNoTracking()
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        if (order is null || order.ShippingAddress is null || order.BillingAddress is null)
+            return NoContent();
+
+        return Ok(new CheckoutPrefillResponse
+        {
+           PendingOrderId = order.Status == OrderStatus.Pending && order.PaymentStatus != PaymentStatus.Paid
+             ? order.Id
+             : null,
+                CustomerEmail = order.CustomerEmail,
+            CustomerName = order.CustomerName,
+            ShippingMethodCode = order.ShippingMethodCode ?? string.Empty,
+            ShippingAddress = new OrderAddressDto
+            {
+                FullName = order.ShippingAddress.FullName,
+                Company = order.ShippingAddress.Company,
+                Line1 = order.ShippingAddress.Line1,
+                Line2 = order.ShippingAddress.Line2,
+                PostalCode = order.ShippingAddress.PostalCode,
+                City = order.ShippingAddress.City,
+                Country = order.ShippingAddress.Country,
+                Region = order.ShippingAddress.Region,
+                Phone = order.ShippingAddress.Phone
+            },
+            BillingAddress = new OrderAddressDto
+            {
+                FullName = order.BillingAddress.FullName,
+                Company = order.BillingAddress.Company,
+                Line1 = order.BillingAddress.Line1,
+                Line2 = order.BillingAddress.Line2,
+                PostalCode = order.BillingAddress.PostalCode,
+                City = order.BillingAddress.City,
+                Country = order.BillingAddress.Country,
+                Region = order.BillingAddress.Region,
+                Phone = order.BillingAddress.Phone
+            }
+        });
+    }
+
     // POST /api/orders/checkout
     [HttpPost("checkout")]
     [AllowAnonymous]
@@ -224,6 +288,8 @@ public class OrdersController : ControllerBase
         }
 
         _db.Carts.Add(cart);
+        order.CartId = cart.Id;
+        order.UpdatedAt = now;
         await _db.SaveChangesAsync();
         SetCartCookie(cart.Id);
         return NoContent();

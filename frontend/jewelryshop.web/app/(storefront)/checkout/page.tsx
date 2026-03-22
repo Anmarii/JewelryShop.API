@@ -14,7 +14,7 @@ import {
   type CartValidationIssue,
   type ValidateCartResponse,
 } from "@/lib/api/carts";
-import { checkoutOrder, getShippingMethods, type ShippingMethodDto } from "@/lib/api/orders";
+import { checkoutOrder, getCheckoutPrefill, getShippingMethods, type ShippingMethodDto } from "@/lib/api/orders";
 import { formatMoney } from "@/lib/format/money";
 import { getMeProfile } from "@/lib/api/me";
 import { startPayment, type PaymentProvider } from "@/lib/api/payments";
@@ -86,63 +86,79 @@ export default function CheckoutPage() {
   const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
   const [paymentProvider, setPaymentProvider] = useState<PaymentProvider>("Stripe");
   const [form, setForm] = useState<CheckoutForm>(initialForm);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
 
     async function loadCheckoutData() {
       try {
-        const [cartData, cartValidation, shippingMethods, meResult] = await Promise.all([
+        const [cartData, cartValidation, shippingMethods, meResult, checkoutPrefill] = await Promise.all([
           getCurrentCart(),
           validateCurrentCart(),
           getShippingMethods(),
           getMeProfile().catch(() => null),
+          getCheckoutPrefill().catch(() => undefined),
         ]);
 
         if (!active) return;
 
         const defaultAddress = meResult?.defaultAddress;
+setPendingOrderId(checkoutPrefill?.pendingOrderId ?? null);
 
-        const prefilledAddress: AddressForm = {
-          fullName: defaultAddress?.fullName || meResult?.displayName || "",
-          company: defaultAddress?.company || "",
-          phone: defaultAddress?.phone || meResult?.phoneNumber || "",
-          line1: defaultAddress?.line1 || "",
-          postalCode: defaultAddress?.postalCode || "",
-          city: defaultAddress?.city || "",
-          country: defaultAddress?.country || "PL",
+        const orderShippingAddress = checkoutPrefill?.shippingAddress;
+        const orderBillingAddress = checkoutPrefill?.billingAddress;
+
+        const prefilledShippingAddress: AddressForm = {
+          fullName: orderShippingAddress?.fullName || defaultAddress?.fullName || meResult?.displayName || "",
+          company: orderShippingAddress?.company || defaultAddress?.company || "",
+          phone: orderShippingAddress?.phone || defaultAddress?.phone || meResult?.phoneNumber || "",
+          line1: orderShippingAddress?.line1 || defaultAddress?.line1 || "",
+          postalCode: orderShippingAddress?.postalCode || defaultAddress?.postalCode || "",
+          city: orderShippingAddress?.city || defaultAddress?.city || "",
+          country: orderShippingAddress?.country || defaultAddress?.country || "PL",
         };
 
+        const prefilledBillingAddress: AddressForm = {
+          fullName: orderBillingAddress?.fullName || prefilledShippingAddress.fullName,
+          company: orderBillingAddress?.company || prefilledShippingAddress.company,
+          phone: orderBillingAddress?.phone || prefilledShippingAddress.phone,
+          line1: orderBillingAddress?.line1 || prefilledShippingAddress.line1,
+          postalCode: orderBillingAddress?.postalCode || prefilledShippingAddress.postalCode,
+          city: orderBillingAddress?.city || prefilledShippingAddress.city,
+          country: orderBillingAddress?.country || prefilledShippingAddress.country,
+        };
+
+        setForm((prev) => ({
+          ...prev,
+          shippingMethodCode:
+            prev.shippingMethodCode || checkoutPrefill?.shippingMethodCode || shippingMethods[0]?.code || "",
+          email: prev.email || checkoutPrefill?.customerEmail || meResult?.email || "",
+          shippingAddress: {
+            fullName: prev.shippingAddress.fullName || prefilledShippingAddress.fullName,
+            company: prev.shippingAddress.company || prefilledShippingAddress.company,
+            phone: prev.shippingAddress.phone || prefilledShippingAddress.phone,
+            line1: prev.shippingAddress.line1 || prefilledShippingAddress.line1,
+            postalCode: prev.shippingAddress.postalCode || prefilledShippingAddress.postalCode,
+            city: prev.shippingAddress.city || prefilledShippingAddress.city,
+            country: prev.shippingAddress.country || prefilledShippingAddress.country,
+          },
+          billingAddress: {
+            fullName: prev.billingAddress.fullName || prefilledBillingAddress.fullName,
+            company: prev.billingAddress.company || prefilledBillingAddress.company,
+            phone: prev.billingAddress.phone || prefilledBillingAddress.phone,
+            line1: prev.billingAddress.line1 || prefilledBillingAddress.line1,
+            postalCode: prev.billingAddress.postalCode || prefilledBillingAddress.postalCode,
+            city: prev.billingAddress.city || prefilledBillingAddress.city,
+            country: prev.billingAddress.country || prefilledBillingAddress.country,
+          },
+        }));
         setCart(cartData);
         setValidation(cartValidation);
         setMethods(shippingMethods);
         setIsLoggedIn(Boolean(meResult));
         setHasSavedAddress(Boolean(defaultAddress));
         setUseSavedAddress(Boolean(defaultAddress));
-
-        setForm((prev) => ({
-          ...prev,
-          shippingMethodCode: prev.shippingMethodCode || shippingMethods[0]?.code || "",
-          email: prev.email || meResult?.email || "",
-          shippingAddress: {
-            fullName: prev.shippingAddress.fullName || prefilledAddress.fullName,
-            company: prev.shippingAddress.company || prefilledAddress.company,
-            phone: prev.shippingAddress.phone || prefilledAddress.phone,
-            line1: prev.shippingAddress.line1 || prefilledAddress.line1,
-            postalCode: prev.shippingAddress.postalCode || prefilledAddress.postalCode,
-            city: prev.shippingAddress.city || prefilledAddress.city,
-            country: prev.shippingAddress.country || prefilledAddress.country,
-          },
-          billingAddress: {
-            fullName: prev.billingAddress.fullName || prefilledAddress.fullName,
-            company: prev.billingAddress.company || prefilledAddress.company,
-            phone: prev.billingAddress.phone || prefilledAddress.phone,
-            line1: prev.billingAddress.line1 || prefilledAddress.line1,
-            postalCode: prev.billingAddress.postalCode || prefilledAddress.postalCode,
-            city: prev.billingAddress.city || prefilledAddress.city,
-            country: prev.billingAddress.country || prefilledAddress.country,
-          },
-        }));
       } catch (error) {
         console.error(error);
         if (!active) return;
@@ -254,7 +270,11 @@ export default function CheckoutPage() {
         setSubmitting(false);
         return;
       }
-
+if (pendingOrderId) {
+  const payment = await startPayment(pendingOrderId, paymentProvider);
+  window.location.href = payment.redirectUrl;
+  return;
+}
       const shippingAddress = form.shippingAddress;
       const billingAddress = billingSameAsShipping
         ? form.shippingAddress
