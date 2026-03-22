@@ -88,6 +88,37 @@ public sealed class SmtpEmailSender : IEmailSender
         await smtp.DisconnectAsync(true, ct);
     }
 
+    public async Task SendOrderPendingPaymentAsync( string toEmail, Guid orderId, string publicToken, CancellationToken ct= default)
+    {
+        var frontendBaseUrl = _cfg["Payments:FrontendBaseUrl"] ?? "http://localhost:3000";
+        var orderUrl = $"{frontendBaseUrl}/orders/{orderId}?token={publicToken}";
+        var setPasswordUrl = $"{frontendBaseUrl}/set-password?email={Uri.EscapeDataString(toEmail)}&orderId=" +
+            $"&token={Uri.EscapeDataString(publicToken)}";
+        var msg = new MimeMessage();
+        msg.From.Add(new MailboxAddress(_opt.FromName, _opt.FromEmail));
+        msg.To.Add(MailboxAddress.Parse(toEmail));
+        msg.Subject = $" Zamówienie oczekuje na płatność ({orderId}) ";
+        msg.Body = new BodyBuilder
+        {
+            TextBody = " Twoje zamówienie zostało utworzone, ale płatność nie została jeszcze zakończona.\n\n"
+            + $"Szczegóły zamówienia : {orderUrl}\n"
+            + $"Ustaw hasło i zarządzaj wygodnie swoimi zamówieniami i zwrotami: {setPasswordUrl}\n ",
+            HtmlBody =
+            "<div style=\"font-family:Arial, sans-serif;color:#111;line-height:1.5\">"
+            + "<h2>Twoje zamówienie oczekuje na płatność</h2>"
+            + "<p>Płatność nie została zakończona. Możesz wrócić do swojego zamówienia i zobaczyć podsumowanie.</p>"
+            + $"<p><a href=\"{WebUtility.HtmlEncode(orderUrl)}\">Zobacz zamówienie</a></p>"
+            + $"<p><a href=\"{WebUtility.HtmlEncode(setPasswordUrl)}\">Ustaw hasło</a></p>"
+            +"</div>"
+        }.ToMessageBody();
+
+        using var smtp = new SmtpClient();
+        await smtp.ConnectAsync(_opt.SmtpHost, _opt.SmtpPort, SecureSocketOptions.None, ct);
+        if (!string.IsNullOrWhiteSpace(_opt.User)) await smtp.AuthenticateAsync(_opt.User, _opt.Password, ct);
+        await smtp.SendAsync(msg, ct);
+        await smtp.DisconnectAsync(true, ct);
+    }
+
     public async Task SendRefundSucceededAsync(string toEmail, Guid orderId, Guid returnRequestId, decimal amount, string currency, CancellationToken ct = default)
     {
         var frontendBaseUrl = (_cfg["Payments:FrontendBaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
@@ -167,21 +198,29 @@ public sealed class SmtpEmailSender : IEmailSender
     {
         var sb = new StringBuilder();
 
-        sb.Append("<div style=\"font-family:Arial,sans-serif;color:#111;line-height:1.5\">");
-        sb.Append("<h2>Dziękujemy! Twoje zamówienie zostało opłacone.</h2>");
+        sb.Append("<div style=\"margin:0;padding:24px;background:#f6f7fb;font-family:Arial,sans-serif;color:#0f172a;line-height:1.45\">");
+        sb.Append("<div style=\"max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden\">");
+        sb.Append("<div style=\"padding:24px;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);color:#fff\">");
+        sb.Append("<p style=\"margin:0 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#a7f3d0\">Płatność zakończona</p>");
+        sb.Append("<h2 style=\"margin:0;font-size:28px;line-height:1.2\">Dziękujemy za zakupy ✨</h2>");
+        sb.Append("<p style=\"margin:12px 0 0;font-size:14px;color:#e2e8f0\">Twoje zamówienie zostało opłacone. Poniżej znajdziesz jego podsumowanie.</p>");
 
         if (order is not null)
         {
-            sb.Append($"<p><strong>Numer zamówienia:</strong> {WebUtility.HtmlEncode(order.OrderNumber)}</p>");
+            sb.Append($"<p style=\"margin:14px 0 0;font-size:14px\"><strong>Numer zamówienia:</strong> {WebUtility.HtmlEncode(order.OrderNumber)}</p>");
         }
+        sb.Append("</div>");
+
+        sb.Append("<div style=\"padding:20px\">");
 
         if (orderItems.Count > 0)
         {
-            sb.Append("<table style=\"border-collapse:collapse;width:100%;max-width:760px\">");
+            sb.Append("<h3 style=\"margin:0 0 12px;font-size:18px;color:#0f172a\">Pozycje zamówienia</h3>");
+            sb.Append("<table style=\"border-collapse:collapse;width:100%;max-width:760px;background:#fff\">");
             sb.Append("<thead><tr>");
-            sb.Append("<th style=\"text-align:left;border-bottom:1px solid #ddd;padding:8px\">Produkt</th>");
-            sb.Append("<th style=\"text-align:left;border-bottom:1px solid #ddd;padding:8px\">Ilość</th>");
-            sb.Append("<th style=\"text-align:left;border-bottom:1px solid #ddd;padding:8px\">Cena</th>");
+            sb.Append("<th style=\"text-align:left;border-bottom:1px solid #cbd5e1;padding:10px 8px;color:#334155\">Produkt</th>");
+            sb.Append("<th style=\"text-align:left;border-bottom:1px solid #cbd5e1;padding:10px 8px;color:#334155\">Ilość</th>");
+            sb.Append("<th style=\"text-align:left;border-bottom:1px solid #cbd5e1;padding:10px 8px;color:#334155\">Cena</th>");
             sb.Append("</tr></thead><tbody>");
 
             foreach (var item in orderItems)
@@ -202,7 +241,7 @@ public sealed class SmtpEmailSender : IEmailSender
 
                 if (!string.IsNullOrWhiteSpace(imageUrl))
                 {
-                    sb.Append($"<img src=\"{WebUtility.HtmlEncode(imageUrl)}\" alt=\"{WebUtility.HtmlEncode(item.ProductNameSnapshot)}\" style=\"width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #eee;display:block;margin-bottom:8px\" />");
+                    sb.Append($"<img src=\"{WebUtility.HtmlEncode(imageUrl)}\" alt=\"{WebUtility.HtmlEncode(item.ProductNameSnapshot)}\" style=\"width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;display:block;margin-bottom:8px\" />");
                 }
 
                 sb.Append($"<div><strong>{WebUtility.HtmlEncode(item.ProductNameSnapshot)}</strong></div>");
@@ -221,12 +260,14 @@ public sealed class SmtpEmailSender : IEmailSender
 
         if (order is not null)
         {
-            sb.Append($"<p style=\"margin-top:16px\"><strong>Suma:</strong> {WebUtility.HtmlEncode(FormatMoney(order.TotalAmount, order.Currency))}</p>");
+            sb.Append($"<p style=\"margin:16px 0 0;font-size:16px\"><strong>Suma:</strong> {WebUtility.HtmlEncode(FormatMoney(order.TotalAmount, order.Currency))}</p>");
         }
 
-        sb.Append($"<p><a href=\"{WebUtility.HtmlEncode(orderUrl)}\">Zobacz szczegóły zamówienia</a></p>");
-        sb.Append($"<p><a href=\"{WebUtility.HtmlEncode(setPasswordUrl)}\">Ustaw hasło i śledź zamówienie</a></p>");
-        sb.Append("<p>Jeśli to nie Ty, skontaktuj się z nami.</p>");
+        sb.Append($"<p style=\"margin:18px 0 0\"><a href=\"{WebUtility.HtmlEncode(orderUrl)}\" style=\"display:inline-block;padding:10px 14px;border-radius:10px;background:#0f172a;color:#fff;text-decoration:none;font-weight:600\">Zobacz szczegóły zamówienia</a></p>");
+        sb.Append($"<p style=\"margin:10px 0 0\"><a href=\"{WebUtility.HtmlEncode(setPasswordUrl)}\" style=\"display:inline-block;padding:10px 14px;border-radius:10px;border:1px solid #cbd5e1;color:#0f172a;text-decoration:none;font-weight:600\">Utwórz konto i śledź zamówienie</a></p>");
+        sb.Append("<p style=\"margin:18px 0 0;color:#475569;font-size:13px\">Jeśli to nie Ty, skontaktuj się z nami.</p>");
+        sb.Append("</div>");
+        sb.Append("</div>");
         sb.Append("</div>");
 
         return sb.ToString();

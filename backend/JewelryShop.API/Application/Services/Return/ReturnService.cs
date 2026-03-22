@@ -34,11 +34,21 @@ public class ReturnService : IReturnService
 
         if (!order.PaidAt.HasValue)
             throw new ReturnValidationException("Nie można zgłosić zwrotu, ponieważ płatność nie została jeszcze zaksięgowana.");
+        if (order.FulfillmentStatus != FulfillmentStatus.Delivered)
+            throw new ReturnValidationException("Zwrot można zgłosić dopiero po dostarczeniu zamówienia.");
+        var deliveredAt = await _db.Shipments
+            .AsNoTracking()
+            .Where(s => s.OrderId == order.Id && s.DeliveredAt.HasValue)
+            .OrderByDescending(s => s.DeliveredAt)
+            .Select(s => s.DeliveredAt)
+            .FirstOrDefaultAsync();
 
+        if (!deliveredAt.HasValue)
+            throw new ReturnValidationException("Zwrot można zgosić po dostarczeniu przesyłki");
         var now = DateTime.UtcNow;
-        var returnWindowEndsAt = order.PaidAt.Value.AddDays(30);
+        var returnWindowEndsAt = deliveredAt.Value.AddDays(30);
         if (now > returnWindowEndsAt)
-            throw new ReturnValidationException("Termin zwrotu minął. Zwrot można zgłosić do 30 dni od opłacenia zamówienia.");
+            throw new ReturnValidationException("Termin zwrotu minął. Zwrot można zgłosić do 30 dni od dostarczenia zamówienia.");
 
         var activeStatuses = new[]
         {

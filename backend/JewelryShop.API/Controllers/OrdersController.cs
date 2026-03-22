@@ -2,9 +2,13 @@
 using JewelryShop.API.Application.DTOs.Orders;
 using JewelryShop.API.Application.Services.Carts;
 using JewelryShop.API.Application.Services.Orders;
+using JewelryShop.API.Data;
+using JewelryShop.API.Entities;
 using JewelryShop.API.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
 
 namespace JewelryShop.API.Controllers;
 
@@ -13,10 +17,12 @@ namespace JewelryShop.API.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _orders;
+    private readonly AppDbContext _db;
 
-    public OrdersController(IOrderService orders)
+    public OrdersController(IOrderService orders, AppDbContext db)
     {
         _orders = orders;
+        _db = db;
     }
 
     private const string CartCookieName = "cart_id";
@@ -53,6 +59,21 @@ public class OrdersController : ControllerBase
             Secure = Request.IsHttps,
             SameSite = SameSiteMode.Lax
         });
+    }
+
+    private void SetCartCookie(Guid cartId)
+    {
+        Response.Cookies.Append(
+            CartCookieName,
+            cartId.ToString(),
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Expires = DateTimeOffset.UtcNow.AddDays(30),
+                Path = "/"
+            });
     }
 
     [HttpGet("public/{orderId:guid}")]
@@ -135,5 +156,76 @@ public class OrdersController : ControllerBase
             return NotFound();
 
         return Ok(order);
+    }
+
+    [HttpPost("public/{orderId:guid}/cancel")]
+    [AllowAnonymous]
+    public async Task<ActionResult> CancelPublic(Guid orderId, [FromQuery] string token)
+    {
+        var order = await _db.Orders.Include(o => o.StockReservations).FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null)
+            return NotFound();
+
+        if (string.IsNullOrWhiteSpace(token)
+            || !string.Equals(order.PublicToken, token, StringComparison.Ordinal)
+            || DateTime.UtcNow > order.PublicTokenExpiresAt)
+            return NotFound();
+
+        if (order.Status != OrderStatus.Pending || order.FulfillmentStatus >= FulfillmentStatus.Shipped)
+            return BadRequest(new { message = "Order cannot be cancelled in current status." });
+
+        var now = DateTime.UtcNow;
+        order.Status = OrderStatus.Cancelled;
+        order.PaymentStatus = PaymentStatus.Failed;
+        order.UpdatedAt = now;
+
+        foreach (var reservation in order.StockReservations.Where(r => r.Status == StockReservationStatus.Reserved))
+        {
+            reservation.Status = StockReservationStatus.Released;
+            reservation.UpdatedAt = now;
+        }
+
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPost("public/{orderId:guid}/restore-cart")]
+    [AllowAnonymous]
+    public async Task<ActionResult> RestoreCartFromOrder(Guid orderId, [FromQuery] string token)
+    {
+        var order = await _db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null)
+            return NotFound();
+
+        if (string.IsNullOrWhiteSpace(token)
+            || !string.Equals(order.PublicToken, token, StringComparison.Ordinal)
+            || DateTime.UtcNow > order.PublicTokenExpiresAt)
+            return NotFound();
+
+        var now = DateTime.UtcNow;
+        var cart = new Cart
+        {
+            Id = Guid.NewGuid(),
+            UserId = order.UserId,
+            IsCheckedOut = false,
+            CreatedAt = now
+        };
+
+        foreach (var item in order.Items)
+        {
+            cart.Items.Add(new CartItem
+            {
+                Id = Guid.NewGuid(),
+                ProductVariantId = item.ProductVariantId,
+                Quantity = item.Quantity,
+                UnitPrice = item.UnitPriceSnapshot,
+                CreatedAt = now
+            });
+        }
+
+        _db.Carts.Add(cart);
+        await _db.SaveChangesAsync();
+        SetCartCookie(cart.Id);
+        return NoContent();
     }
 }

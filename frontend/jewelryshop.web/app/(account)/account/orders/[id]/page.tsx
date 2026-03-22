@@ -49,21 +49,26 @@ export default function AccountOrderDetailsPage() {
     if (order.paymentStatus !== "Paid" && order.paymentStatus !== "PartiallyRefunded") {
       return "Nie można zgłosić zwrotu dla zamówienia bez zrealizowanej płatności.";
     }
-
+    if (order.fulfillmentStatus !== "Delivered") {
+      return "Zwrot można zgłosić dopiero po dostarczeniu zamówienia.";
+    }
     if (!order.paidAt) {
       return "Nie można zgłosić zwrotu, ponieważ płatność nie została jeszcze zaksięgowana.";
     }
-
-    const paidAt = new Date(order.paidAt);
-    if (Number.isNaN(paidAt.getTime())) {
+const deliveredAt = order.shipments.find((s) => s.deliveredAt)?.deliveredAt;
+    if (!deliveredAt) {
+      return "Zwrot można zgłosić dopiero po potwierdzeniu dostarczenia przesyłki.";
+    }
+    const deliveredDate = new Date(deliveredAt);
+    if (Number.isNaN(deliveredDate.getTime())) {
       return "Nie można zgłosić zwrotu dla tego zamówienia.";
     }
 
-    const returnWindowEndsAt = new Date(paidAt);
+    const returnWindowEndsAt = new Date(deliveredAt);
     returnWindowEndsAt.setDate(returnWindowEndsAt.getDate() + 30);
 
     if (new Date() > returnWindowEndsAt) {
-      return "Termin zwrotu minął. Zwrot można zgłosić do 30 dni od opłacenia zamówienia.";
+      return "Termin zwrotu minął. Zwrot można zgłosić do 30 dni od dostarczenia zamówienia.";
     }
 
     return null;
@@ -118,7 +123,7 @@ export default function AccountOrderDetailsPage() {
   if (!order) return <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Ładowanie…</Card>;
 
   const latestShipment = order.shipments[0];
-  const isPaidForReturn = order.paymentStatus === "Paid" || order.paymentStatus === "PartiallyRefunded";
+  const isPaidForReturn = order.fulfillmentStatus === "Delivered";
   const isCancelledOrder = order.status === "Cancelled" || order.fulfillmentStatus === "Cancelled";
 
   return (

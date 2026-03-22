@@ -30,7 +30,7 @@ export default function GuestOrderAccessPage() {
       <div>
         <h1 className="text-3xl font-semibold text-white">Podgląd zamówienia gościnnego</h1>
         <p className="mt-2 text-sm text-slate-300">
-          Po płatności otrzymujesz link do zamówienia z tokenem. Jeśli go skopiowałaś/eś, wklej dane poniżej.
+          Jeśli masz link z maila, kliknij bezpośrednio w niego. Możesz też wkleić ID i token poniżej.
         </p>
       </div>
 
@@ -61,9 +61,7 @@ export default function GuestOrderAccessPage() {
           Pokaż moje zamówienie
         </Button>
 
-        <p className="text-xs text-slate-400">
-          Nie masz tokena? Wejdź ponownie przez link z potwierdzenia płatności/maila.
-        </p>
+        <p className="text-xs text-slate-400">Nie masz tokena? Użyj linku z potwierdzenia płatności lub wiadomości e-mail.</p>
       </div>
 
       <Link href="/account" className="text-sm text-slate-300 underline hover:text-white">

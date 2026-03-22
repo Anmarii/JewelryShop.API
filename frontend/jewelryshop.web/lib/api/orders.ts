@@ -199,3 +199,16 @@ export async function cancelOrder(orderId: string) {
     method: "POST",
   });
 }
+export async function cancelPublicOrder(orderId: string, token: string) {
+  const qs = new URLSearchParams({ token });
+  return apiFetch<void>(`/api/orders/public/${orderId}/cancel?${qs.toString()}`, {
+    method: "POST",
+  });
+}
+
+export async function restoreCartFromPublicOrder(orderId: string, token: string) {
+  const qs = new URLSearchParams({ token });
+  return apiFetch<void>(`/api/orders/public/${orderId}/restore-cart?${qs.toString()}`, {
+    method: "POST",
+  });
+}

@@ -1,5 +1,6 @@
 ﻿using JewelryShop.API.Application.DTOs.Orders;
 using JewelryShop.API.Application.Services.Carts;
+using JewelryShop.API.Application.Email;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -11,11 +12,13 @@ public sealed class OrderService : IOrderService
 {
     private readonly AppDbContext _db;
     private readonly ICartService _cartService;
+    private readonly IEmailSender _emailSender;
 
-    public OrderService(AppDbContext db, ICartService cartService)
+    public OrderService(AppDbContext db, ICartService cartService, IEmailSender emailSender)
     {
         _db = db;
         _cartService = cartService;
+        _emailSender = emailSender;
     }
 
     public async Task<OrderDetailsResponse?> GetOrderPublicAsync(Guid orderId, string token)
@@ -235,6 +238,17 @@ public sealed class OrderService : IOrderService
 
         await _db.SaveChangesAsync();
 
+        if (!string.IsNullOrWhiteSpace(order.CustomerEmail))
+        {
+            try
+            {
+                await _emailSender.SendOrderPendingPaymentAsync(order.CustomerEmail, order.Id, order.PublicToken);
+            }
+            catch
+            {
+
+            }
+        }
         return await MapOrderDetailsAsync(order.Id);
     }
 
@@ -349,8 +363,7 @@ public sealed class OrderService : IOrderService
     private static bool CanCancelOrder(Order order)
     {
         return order.Status == OrderStatus.Pending
-            && order.PaymentStatus != PaymentStatus.Paid
-            && order.FulfillmentStatus == FulfillmentStatus.Unfulfilled;
+            && order.FulfillmentStatus < FulfillmentStatus.Shipped;
     }
     private static OrderAddressDto MapAddressDto(OrderAddress address)
     {

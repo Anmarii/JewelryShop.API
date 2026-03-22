@@ -1,12 +1,16 @@
 import Link from "next/link";
 
 type Props = {
-  searchParams?: Promise<{ orderId?: string }>;
+  searchParams?: Promise<{ orderId?: string; token?: string}>;
 };
 
 export default async function Page({ searchParams }: Props) {
   const params = await searchParams;
   const orderId = params?.orderId;
+  const token = params?.token;
+  const orderLink = orderId
+    ? `/orders/${orderId}${token ? `?token=${encodeURIComponent(token)}` : ""}`
+    : null;
 
   return (
     <section className="mx-auto w-full max-w-4xl space-y-6 px-6 py-12">
@@ -31,7 +35,7 @@ export default async function Page({ searchParams }: Props) {
               <Link href={`/account/orders/${orderId}`} className="text-primary underline hover:text-primary/80">
                 Otwórz zamówienie w koncie
               </Link>
-              <Link href={`/orders/${orderId}`} className="text-slate-300 underline hover:text-white">
+              <Link href={orderLink ?? "/oredrs/guest"} className="text-slate-300 underline hover:text-white">
                 Zobacz podgląd zamówienia
               </Link>
             </>

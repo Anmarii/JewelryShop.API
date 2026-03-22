@@ -159,7 +159,29 @@ public class AdminOrdersController : ControllerBase
                 shipment.UpdatedAt = now;
             }
         }
-
+        else if (order.FulfillmentStatus == FulfillmentStatus.Delivered)
+        {
+            var shipment = order.Shipments.OrderByDescending(s => s.CreatedAt).FirstOrDefault();
+            if (shipment is null)
+            {
+                shipment = new Shipment
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = order.Id,
+                    Carrier = order.ShippingCarrier ?? "unknown",
+                    Status = ShipmentStatus.Delivered,
+                    DeliveredAt = now,
+                    CreatedAt = now
+                };
+                _db.Shipments.Add(shipment);
+            }
+            else
+            {
+                shipment.Status = ShipmentStatus.Delivered;
+                shipment.DeliveredAt ??= now;
+                shipment.UpdatedAt = now;
+            }
+        }
         order.UpdatedAt = now;
         await _db.SaveChangesAsync();
 

@@ -62,7 +62,7 @@ public class MyOrdersController : ControllerBase
                 TrackingNumber = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingNumber).FirstOrDefault(),
                 TrackingUrl = o.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => s.TrackingUrl).FirstOrDefault(),
                 CanRetryPayment = o.Status == OrderStatus.Pending && o.PaymentStatus != PaymentStatus.Paid,
-                CanCancel = o.Status == OrderStatus.Pending && o.PaymentStatus != PaymentStatus.Paid && o.FulfillmentStatus == FulfillmentStatus.Unfulfilled
+                CanCancel = o.Status == OrderStatus.Pending && o.FulfillmentStatus < FulfillmentStatus.Shipped
             })
             .ToListAsync();
 
@@ -128,8 +128,8 @@ public class MyOrdersController : ControllerBase
         if (order.Status != OrderStatus.Pending)
             return BadRequest(new { message = "Order cannot be cancelled in current status." });
 
-        if (order.PaymentStatus == PaymentStatus.Paid)
-            return BadRequest(new { message = "Paid order cannot be cancelled here." });
+        if (order.FulfillmentStatus >= FulfillmentStatus.Shipped)
+            return BadRequest(new { message = "Order cannot be cancelled after shipping." });
 
         var now = DateTime.UtcNow;
 
@@ -139,7 +139,7 @@ public class MyOrdersController : ControllerBase
             order.Status = OrderStatus.Cancelled;
         }
 
-        if (order.PaymentStatus != PaymentStatus.Failed)
+        if (order.PaymentStatus != PaymentStatus.Failed && order.PaymentStatus != PaymentStatus.Paid)
         {
             _db.OrderStatusHistory.Add(NewHistory(order.Id, nameof(Order.PaymentStatus), order.PaymentStatus.ToString(), PaymentStatus.Failed.ToString(), "Cancelled by customer", userId.Value.ToString(), now));
             order.PaymentStatus = PaymentStatus.Failed;

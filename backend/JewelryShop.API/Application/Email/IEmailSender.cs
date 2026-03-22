@@ -2,6 +2,12 @@
 
 public interface IEmailSender
 {
+    Task SendOrderPendingPaymentAsync(
+        string toEmail,
+        Guid orderId,
+        string publicToken,
+        CancellationToken ct = default);
+
     Task SendOrderConfirmationAsync(
         string toEmail,
         Guid orderId,
