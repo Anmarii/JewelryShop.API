@@ -72,20 +72,20 @@ export default function RegisterPage() {
   }
 
   return (
-    <section className="overflow-hidden rounded-3xl border border-border bg-white shadow-card">
-      <div className="bg-orange-red p-6 text-white">
-        <p className="text-xs uppercase tracking-[0.2em] text-white/80">Konto</p>
-        <h1 className="mt-2 text-3xl font-semibold">Utwórz konto</h1>
-        <p className="mt-2 text-sm text-white/85">Zyskaj dostęp do historii zamówień i ofert specjalnych.</p>
+    <section className="mx-auto w-full max-w-7xl space-y-6 px-6 py-10">
+      <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">Konto</p>
+        <h1 className="mt-2 text-4xl font-bold text-zinc-900">Utwórz konto</h1>
+        <p className="mt-2 text-sm text-zinc-600">Zyskaj dostęp do historii zamówień i ofert specjalnych.</p>
       </div>
 
       {!!initialEmail && (
-        <div className="mx-6 mt-6 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900 md:mx-8">
+        <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900">
           Rejestrując konto na adres <span className="font-semibold">{initialEmail}</span>, przypiszemy do niego Twoje wcześniejsze zamówienia gościnne.
         </div>
       )}
 
-      <form className="space-y-4 p-6 md:p-8" onSubmit={onSubmit}>
+      <form className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm md:p-8" onSubmit={onSubmit}>
         <div>
           <label className="text-xs font-medium text-muted-foreground">Imię i nazwisko</label>
           <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Anna Kowalska" autoComplete="name" className="mt-2" required />
@@ -114,7 +114,7 @@ export default function RegisterPage() {
         </Button>
       </form>
 
-      <p className="px-6 pb-7 text-xs text-muted-foreground md:px-8">
+      <p className="text-xs text-muted-foreground">
         Masz już konto? <Link href={loginHref} className="font-semibold text-accent hover:text-accent/80">Zaloguj się</Link>
       </p>
     </section>

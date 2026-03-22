@@ -65,15 +65,17 @@ export default function SetPasswordPage() {
   }
 
   return (
-    <section className="rounded-3xl border border-slate-800 bg-slate-900/70 p-8">
-      <h1 className="text-3xl font-semibold text-white">Ustaw hasło do konta</h1>
-      <p className="mt-2 text-sm text-slate-300">
-        Dokończ konfigurację konta po zakupie gościnnym i śledź zamówienie w strefie klienta.
-      </p>
+    <section className="mx-auto w-full max-w-7xl space-y-6 px-6 py-10">
+      <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        <h1 className="text-4xl font-bold text-zinc-900">Ustaw hasło do konta</h1>
+        <p className="mt-2 text-sm text-zinc-600">
+          Dokończ konfigurację konta po zakupie gościnnym i śledź zamówienie w strefie klienta.
+        </p>
+      </div>
 
-      <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+      <form className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm" onSubmit={onSubmit}>
         <div>
-          <label className="text-xs text-slate-400">Email</label>
+          <label className="text-xs text-zinc-500">Email</label>
           <Input
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -84,7 +86,7 @@ export default function SetPasswordPage() {
         </div>
 
         <div>
-          <label className="text-xs text-slate-400">Powtórz email</label>
+          <label className="text-xs text-zinc-500">Powtórz email</label>
           <Input
             value={confirmEmail}
             onChange={(e) => setConfirmEmail(e.target.value)}
@@ -95,7 +97,7 @@ export default function SetPasswordPage() {
         </div>
 
         <div>
-          <label className="text-xs text-slate-400">Imię i nazwisko (opcjonalnie)</label>
+          <label className="text-xs text-zinc-500">Imię i nazwisko (opcjonalnie)</label>
           <Input
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
@@ -105,7 +107,7 @@ export default function SetPasswordPage() {
         </div>
 
         <div>
-          <label className="text-xs text-slate-400">Nowe hasło</label>
+          <label className="text-xs text-zinc-500">Nowe hasło</label>
           <Input
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -117,7 +119,7 @@ export default function SetPasswordPage() {
         </div>
 
         <div>
-          <label className="text-xs text-slate-400">Powtórz hasło</label>
+          <label className="text-xs text-zink-500">Powtórz hasło</label>
           <Input
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
@@ -128,14 +130,14 @@ export default function SetPasswordPage() {
           />
         </div>
 
-        {error && <p className="text-sm text-red-200">{error}</p>}
+        {error && <p className="text-sm text-red-600">{error}</p>}
 
         <Button type="submit" className="w-full" disabled={submitting}>
           {submitting ? "Zapisywanie..." : "Ustaw hasło i przejdź do konta"}
         </Button>
       </form>
 
-      <p className="mt-6 text-xs text-slate-400">
+      <p className=" text-xs text-zinc-500">
         Masz już konto? <Link className="text-primary hover:text-primary/80" href="/account/login">Zaloguj się</Link>
       </p>
     </section>

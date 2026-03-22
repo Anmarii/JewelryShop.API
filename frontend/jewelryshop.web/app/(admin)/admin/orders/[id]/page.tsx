@@ -74,7 +74,7 @@ export default function AdminOrderDetailsPage() {
           <Button onClick={() => runAction({ orderStatus: "Cancelled", comment: "Cancelled by admin" })}>Anuluj zamówienie</Button>
           <Button onClick={() => runAction({ fulfillmentStatus: "Packed" })}>Oznacz jako Packed</Button>
           <Button onClick={() => runAction({ fulfillmentStatus: "Shipped" })}>Oznacz jako Shipped</Button>
-          <Button onClick={() => runAction({fulfillmentStatus: "Deliverd"})}>Oznacz jako Delivered</Button>
+          <Button onClick={() => runAction({fulfillmentStatus: "Delivered"})}>Oznacz jako Delivered</Button>
         </div>
 
         <div className="mt-4 grid gap-2 md:grid-cols-3">

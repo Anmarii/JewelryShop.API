@@ -8,8 +8,10 @@ using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using JewelryShop.API.Utils;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.CookiePolicy;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Stripe.Tax;
 
 
 namespace JewelryShop.API.Controllers;
@@ -21,11 +23,27 @@ public class MyOrdersController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IPaymentService _payments;
+    private const string CartCookieName = "cart_id";
 
     public MyOrdersController(AppDbContext db, IPaymentService payments)
     {
         _db = db;
         _payments = payments;
+    }
+
+    private void SetCartCookie(Guid cartId)
+    {
+        Response.Cookies.Append(
+            CartCookieName,
+            cartId.ToString(),
+            new CookieOptions
+            { 
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Expires = DateTimeOffset.UtcNow.AddDays(30),
+                Path = "/"
+                });
     }
 
     [HttpGet]
@@ -175,7 +193,46 @@ public class MyOrdersController : ControllerBase
 
         return NoContent();
     }
+    [HttpPost("{orderId:guid}/restore-cart")]
+    public async Task<ActionResult> RestoreCart(Guid orderId)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized();
 
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
+        if (order is null) return NotFound();
+
+        var now = DateTime.UtcNow;
+        var cart = new Cart
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId.Value,
+            IsCheckedOut = false,
+            UpdatedAt = now,
+        };
+        foreach(var item in order.Items)
+        {
+            cart.Items.Add(new CartItem
+            {
+                Id = Guid.NewGuid(),
+                ProductVariantId = item.ProductVariantId,
+                Quantity = item.Quantity,
+                UnitPrice = item.UnitPriceSnapshot,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+
+        }
+
+        _db.Carts.Add(cart);
+        await _db.SaveChangesAsync();   
+        SetCartCookie(cart.Id);
+
+        return NoContent();
+}
     private static OrderStatusHistory NewHistory(Guid orderId, string field, string? oldValue, string newValue, string? comment, string changedBy, DateTime now)
     {
         return new OrderStatusHistory

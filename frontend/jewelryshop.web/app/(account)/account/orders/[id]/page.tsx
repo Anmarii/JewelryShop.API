@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { cancelOrder, getOrderById, retryOrderPayment, type OrderDetailsDto } from "@/lib/api/orders";
+import { cancelOrder, getOrderById,restoreCartFromOrder, retryOrderPayment, type OrderDetailsDto } from "@/lib/api/orders";
 import { ApiError } from "@/lib/api/client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
@@ -119,6 +119,20 @@ const deliveredAt = order.shipments.find((s) => s.deliveredAt)?.deliveredAt;
     }
   }
 
+  async function onRestoreCart(){
+    if(!orderId) return;
+setBusy(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await restoreCartFromOrder(orderId);
+      router.push("/cart");
+    } catch (e: unknown) {
+      setActionError(e instanceof Error ? e.message : "Nie udało się przywrócić koszyka z tego zamówienia.");
+      setBusy(false);
+    }
+  }
+  
   if (loadError) return <Card className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">{loadError}</Card>;
   if (!order) return <Card className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-600">Ładowanie…</Card>;
 
@@ -151,6 +165,7 @@ const deliveredAt = order.shipments.find((s) => s.deliveredAt)?.deliveredAt;
             )}
             <div className="flex flex-wrap gap-3">
               {order.canRetryPayment && <Button onClick={onRetryPayment} disabled={busy}>Ponów płatność</Button>}
+               {order.canRetryPayment && <Button variant="outline" onClick={onRestoreCart} disabled={busy}>Wróć do koszyka tego zamówienia</Button>}
               {order.canCancel && <Button variant="secondary" onClick={onCancelOrder} disabled={busy}>Anuluj</Button>}
               {isPaidForReturn && <Button variant="outline" onClick={onStartReturn} disabled={busy}>Zgłoś zwrot</Button>}
             </div>

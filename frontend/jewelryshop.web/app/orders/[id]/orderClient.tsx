@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { getOrderById, getPublicOrderByToken, cancelPublicOrder, restoreCartFromPublicOrder } from "@/lib/api/orders";
+import { getOrderById, getPublicOrderByToken, cancelPublicOrder } from "@/lib/api/orders";
 import { normalizeOrderStatus } from "@/lib/orders/normalizeStatus";
 import type { OrderDetailsDto } from "@/lib/api/orders";
 import { ApiError } from "@/lib/api/client";
@@ -18,14 +18,17 @@ function formatMoney(amount: number, currency: string) {
 }
 
 function statusBadge(status: string) {
-  if (status === "Paid") return "border-emerald-400/40 bg-emerald-500/15 text-emerald-100";
-  if (status === "PendingPayment") return "border-slate-600 bg-slate-900/40 text-slate-200";
-  if (status === "PaymentHold" || status === "ManualReview") return "border-amber-400/40 bg-amber-500/15 text-amber-100";
-  if (status === "Cancelled") return "border-red-500/40 bg-red-500/15 text-red-100";
-  if (status === "Shipped" || status === "Completed") return "border-indigo-400/40 bg-indigo-500/15 text-indigo-100";
-  return "border-slate-600 bg-slate-900/40 text-slate-200";
+  if (status === "Paid") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "PendingPayment") return "border-zinc-200 bg-zinc-100 text-zinc-700";
+  if (status === "PaymentHold" || status === "ManualReview") return "border-amber-200 bg-amber-50 text-amber-700";
+  if (status === "Cancelled") return "border-red-200 bg-red-50 text-red-700";
+  if (status === "Shipped" || status === "Completed") return "border-indigo-200 bg-indigo-50 text-indigo-700";
+  return "border-zinc-200 bg-zinc-100 text-zinc-700";
 }
 
+function isPaymentClosed(paymentStatus:string){
+  return paymentStatus ==="Paid" || paymentStatus ==="PaymentHold" || paymentStatus === "ManualReview";
+}
 export default function OrderClient({
   orderId,
   accessToken,
@@ -92,14 +95,14 @@ export default function OrderClient({
   }, [data?.customerEmail, orderId, resolvedToken]);
 
   return (
-    <section className="mx-auto w-full max-w-4xl space-y-6 px-6 py-12">
-      <div className="rounded-3xl border border-indigo-400/30 bg-gradient-to-br from-slate-900 via-slate-900/95 to-indigo-900/30 p-6 shadow-lg shadow-indigo-950/30">
+     <section className="mx-auto w-full max-w-7xl space-y-6 px-6 py-10">
+      <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className="text-xs uppercase tracking-[0.18em] text-indigo-200">Szczegóły zamówienia</p>
-            <h1 className="mt-2 text-3xl font-semibold text-white">Zamówienie</h1>
-            <p className="mt-2 text-sm text-slate-300">
-              ID: <span className="text-white">{orderId}</span>
+            <p className="text-xs uppercase tracking-[0.18em] text-zinc-500">Szczegóły zamówienia</p>
+            <h1 className="mt-2 text-4xl font-bold text-zinc-900">Zamówienie</h1>
+            <p className="mt-2 text-sm text-zinc-600">
+              ID: <span className="text-zinc-900">{orderId}</span>
             </p>
           </div>
 
@@ -109,33 +112,33 @@ export default function OrderClient({
         </div>
 
         {resolvedToken && (
-          <div className="mt-5 rounded-2xl border border-indigo-300/30 bg-indigo-400/10 p-4 text-sm text-indigo-50">
-            <p className="font-medium">To jest podgląd zamówienia gościa.</p>
-            <p className="mt-1 text-indigo-100/90">
-              Możesz przypiąć to zamówienie do konta, aby mieć je zawsze w historii zamówień.
+          <div className="mt-5 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900">
+            <p className="font-medium">To jest podgląd zamówienia .</p>
+            <p className="mt-1 text-violet-800">
+              Możesz przejść do swojego konta, aby mieć łatwy dostęp do zarządzania swoim zamówieniem oraz zwrotami .
             </p>
             <div className="mt-3 flex flex-wrap gap-3">
-              <Link href={registerHref} className="rounded-full border border-indigo-200/60 px-4 py-2 font-medium hover:bg-white/10">
+              <Link href={registerHref} className="rounded-full border border-violet-300 px-4 py-2 font-medium hover:bg-violet-100">
                 Ustaw hasło i przypnij zamówienie
               </Link>
-              <Link href={loginHref} className="rounded-full border border-indigo-200/60 px-4 py-2 font-medium hover:bg-white/10">
+              <Link href={loginHref} className="rounded-full border border-violet-300 px-4 py-2 font-medium hover:bg-violet-100">
                 Zaloguj się
               </Link>
             </div>
           </div>
         )}
 
-        {loading && <p className="mt-4 text-sm text-slate-300">Ładuję szczegóły zamówienia…</p>}
+        {loading && <p className="mt-4 text-sm text-zinc-600">Ładuję szczegóły zamówienia…</p>}
 
         {error && (
           <div className="mt-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">
             <p>{error}</p>
 
             <div className="mt-3 flex flex-wrap gap-3">
-              <button className="text-slate-100 underline" onClick={() => window.location.reload()}>
+              <button className="underline" onClick={() => window.location.reload()}>
                 Spróbuj ponownie
               </button>
-              <Link href="/orders/guest" className="text-slate-100 underline">
+               <Link href="/orders/guest" className="underline">
                 Mam token do zamówienia gościa
               </Link>
             </div>
@@ -145,88 +148,88 @@ export default function OrderClient({
 
       {!loading && !error && data && (
         <>
-          <div className="rounded-3xl border border-slate-700 bg-slate-900/55 p-6">
-            <h2 className="text-lg font-semibold text-white">Podsumowanie</h2>
-            <div className="mt-3 grid gap-2 text-sm text-slate-300">
+          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-zinc-900">Podsumowanie</h2>
+            <div className="mt-3 grid gap-2 text-sm text-zinc-700">
               <div className="flex justify-between">
                 <span>Waluta</span>
-                <span className="text-white">{data.currency}</span>
+                <span className="text-zinc-900">{data.currency}</span>
               </div>
               <div className="flex justify-between">
                 <span>Suma ilości</span>
-                <span className="text-white">{data.totalQuantity}</span>
+                <span className="text-zinc-900">{data.totalQuantity}</span>
               </div>
               <div className="flex justify-between">
                 <span>Produkty</span>
-                <span className="text-white">{formatMoney(data.subtotalAmount, data.currency)}</span>
+                <span className="text-zinc-900">{formatMoney(data.subtotalAmount, data.currency)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Dostawa</span>
-                <span className="text-white">{formatMoney(data.shippingAmount, data.currency)}</span>
+                <span className="text-zinc-900">{formatMoney(data.shippingAmount, data.currency)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Kwota końcowa</span>
-                <span className="text-white">{formatMoney(data.totalAmount, data.currency)}</span>
+                <span className="text-zinc-900">{formatMoney(data.totalAmount, data.currency)}</span>
               </div>
 <div className="flex justify-between">
                 <span>Status płatności</span>
-                <span className="text-white">{data.paymentStatus}</span>
+                <span className="text-zinc-900">{data.paymentStatus}</span>
               </div>
               <div className="flex justify-between">
                 <span>Status realizacji</span>
-                <span className="text-white">{data.fulfillmentStatus}</span>
+                <span className="text-zinc-900">{data.fulfillmentStatus}</span>
               </div>
               <div className="flex justify-between">
                 <span>Sposób dostawy</span>
-                <span className="text-white">{data.shippingMethodName ?? "-"}</span>
+                <span className="text-zinc-900">{data.shippingMethodName ?? "-"}</span>
               </div>
 
               {!!data.createdAt && (
                 <div className="flex justify-between">
                   <span>Utworzone</span>
-                  <span className="text-white">{new Date(data.createdAt).toLocaleString("pl-PL")}</span>
+                  <span className="text-zinc-900">{new Date(data.createdAt).toLocaleString("pl-PL")}</span>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-700 bg-slate-900/55 p-6">
-            <h2 className="text-lg font-semibold text-white">Pozycje</h2>
+          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-zinc-900">Pozycje</h2>
 
             {data.items.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-300">Brak pozycji w zamówieniu.</p>
+              <p className="mt-3 text-sm text-zinc-600">Brak pozycji w zamówieniu.</p>
             ) : (
               <div className="mt-4 space-y-3">
                 {data.items.map((it, idx) => (
                   <div
                     key={it.id ?? `${it.productVariantId}-${idx}`}
-                    className="rounded-2xl border border-slate-700 bg-slate-900/70 p-4"
+                    className="rounded-2xl border border-zinc-200 bg-white p-4"
                   >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex gap-3">
-                        <div className="relative h-16 w-16 overflow-hidden rounded-xl border border-slate-700 bg-slate-800">
+                        <div className="relative h-16 w-16 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
                           {it.mainImageUrl ? (
                             <Image src={it.mainImageUrl} alt={it.productNameSnapshot ?? "Produkt"} fill unoptimized className="object-cover" />
                           ) : (
-                            <div className="flex h-full items-center justify-center text-[10px] text-slate-400">Brak zdjęcia</div>
+                            <div className="flex h-full items-center justify-center text-[10px] text-zinc-500">Brak zdjęcia</div>
                           )}
                         </div>
                         <div>
-                        <div className="font-medium text-white">{it.productNameSnapshot}</div>
-                          <div className="mt-1 text-xs text-slate-400">SKU: <span className="text-slate-200">{it.skuSnapshot}</span></div>
-                          <div className="mt-1 text-xs text-slate-400">Wariant: <span className="text-slate-200">{it.variantAttributesSnapshot}</span></div>
+                         <div className="font-medium text-zinc-900">{it.productNameSnapshot}</div>
+                          <div className="mt-1 text-xs text-zinc-500">SKU: <span className="text-zinc-700">{it.skuSnapshot}</span></div>
+                          <div className="mt-1 text-xs text-zinc-500">Wariant: <span className="text-zinc-700">{it.variantAttributesSnapshot}</span></div>
                         </div>
                       </div>
 
-                      <div className="text-sm text-slate-300">
+                      <div className="text-sm text-zinc-700">
                         <div>
-                          Ilość: <span className="font-semibold text-white">{it.quantity}</span>
+                          Ilość: <span className="font-semibold text-zinc-900">{it.quantity}</span>
                         </div>
                         <div className="mt-1">
-                          Cena: <span className="font-semibold text-white">{formatMoney(it.unitPriceSnapshot, data.currency)}</span>
+                          Cena: <span className="font-semibold text-zinc-900">{formatMoney(it.unitPriceSnapshot, data.currency)}</span>
                         </div>
                         <div className="mt-1">
-                          Razem: <span className="font-semibold text-white">{formatMoney(it.lineTotalSnapshot, data.currency)}</span>
+                          Razem: <span className="font-semibold text-zinc-900">{formatMoney(it.lineTotalSnapshot, data.currency)}</span>
                         </div>
                       </div>
                     </div>
@@ -236,12 +239,12 @@ export default function OrderClient({
             )}
           </div>
           {resolvedToken && (
-            <div className="rounded-3xl border border-slate-800 bg-slate-900/40 p-6">
-              <h2 className="text-lg font-semibold text-white">Akcje</h2>
+            <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-zinc-900">Akcje</h2>
               <div className="mt-4 flex flex-wrap gap-3 text-sm">
                 {data.canRetryPayment && (
                   <button
-                    className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-emerald-100 disabled:opacity-50"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-700 disabled:opacity-50"
                     disabled={busy}
                     onClick={async () => {
                       setBusy(true);
@@ -258,7 +261,7 @@ export default function OrderClient({
                 )}
                 {data.canCancel && (
                   <button
-                    className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-100 disabled:opacity-50"
+                    className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-red-700 disabled:opacity-50"
                     disabled={busy}
                     onClick={async () => {
                       if (!resolvedToken) return;
@@ -274,22 +277,14 @@ export default function OrderClient({
                     Anuluj zamówienie
                   </button>
                 )}
-                <button
-                  className="rounded-xl border border-slate-600 px-3 py-2 text-slate-100 disabled:opacity-50"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (!resolvedToken) return;
-                    setBusy(true);
-                    try {
-                      await restoreCartFromPublicOrder(orderId, resolvedToken);
-                      window.location.href = "/cart";
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  Wróć do koszyka
-                </button>
+              {!isPaymentClosed(data.paymentStatus) && (
+                  <Link
+                    href="/cart"
+                    className="rounded-xl border border-slate-600 px-3 py-2 text-slate-100"
+                  >
+                    Wróć do koszyka
+                  </Link>
+                )}
               </div>
             </div>
           )}
@@ -297,10 +292,10 @@ export default function OrderClient({
       )}
 
       <div className="flex gap-4 text-sm">
-        <Link href="/products" className="text-slate-300 underline hover:text-white">
+        <Link href="/products" className="text-zinc-700 underline hover:text-zinc-900">
           Wróć do produktów
         </Link>
-        <Link href="/account" className="text-slate-300 underline hover:text-white">
+        <Link href="/account" className="text-zinc-700 underline hover:text-zinc-900">
           Konto
         </Link>
       </div>

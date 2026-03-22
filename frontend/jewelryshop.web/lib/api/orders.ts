@@ -212,3 +212,9 @@ export async function restoreCartFromPublicOrder(orderId: string, token: string)
     method: "POST",
   });
 }
+
+export async function restoreCartFromOrder(orderId: string) {
+  return apiFetch<void>(`/api/account/orders/${orderId}/restore-cart`, {
+    method: "POST",
+  });
+}

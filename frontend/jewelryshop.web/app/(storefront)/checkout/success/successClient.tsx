@@ -115,32 +115,32 @@ export default function SuccessClient({
 
   return (
     <section className="mx-auto w-full max-w-5xl space-y-6 px-6 py-12">
-      <div className="rounded-3xl border border-emerald-500/40 bg-gradient-to-br from-emerald-950/60 to-slate-900 p-7 shadow-lg shadow-emerald-950/20">
-        <p className="text-sm font-medium uppercase tracking-wide text-emerald-200">Płatność zakończona</p>
-        <h1 className="mt-2 text-3xl font-semibold text-white">Dziękujemy za zakupy 💍</h1>
-        <p className="mt-3 text-sm text-emerald-50/90">
+      <div className="rounded-3xl border border-zinc-200 bg-white p-7 shadow-sm">
+        <p className="text-sm font-medium uppercase tracking-wide text-emerald-700">Płatność zakończona</p>
+        <h1 className="mt-2 text-3xl font-semibold text-zinc-900">Dziękujemy za zakupy 💍</h1>
+        <p className="mt-3 text-sm text-zinc-700">
           Zamówienie zostało poprawnie zapisane. Tutaj od razu widzisz podsumowanie oraz najważniejsze kolejne kroki.
         </p>
-        <p className="mt-3 text-sm text-slate-200">
-          Numer zamówienia: <span className="font-semibold text-white">{orderId}</span>
+        <p className="mt-3 text-sm text-zinc-600">
+          Numer zamówienia: <span className="font-semibold text-zinc-900">{orderId}</span>
         </p>
 
         {error ? (
-          <p className="mt-4 text-sm text-red-200">{error}</p>
+          <p className="mt-4 text-sm text-red-600">{error}</p>
         ) : (
-          <p className="mt-4 text-sm text-slate-200">
-            Aktualny status: <span className="font-semibold text-white">{status}</span>
+          <p className="mt-4 text-sm text-zinc-600">
+            Aktualny status: <span className="font-semibold text-zinc-900">{status}</span>
           </p>
         )}
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Link href={orderHref} className="rounded-xl bg-white px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-100">
+          <Link href={orderHref} className="rounded-xl bg-zinc-900 px-4 py-3 text-sm font-semibold text-white hover:bg-zinc-800">
             Zobacz stronę zamówienia
           </Link>
-          <Link href={registerHref} className="rounded-xl border border-slate-300/50 px-4 py-3 text-sm font-semibold text-white hover:border-white">
+          <Link href={registerHref} className="rounded-xl border border-zinc-300 px-4 py-3 text-sm font-semibold text-zinc-900 hover:bg-zinc-50">
             Utwórz konto
           </Link>
-          <Link href={loginHref} className="rounded-xl border border-slate-300/50 px-4 py-3 text-sm font-semibold text-white hover:border-white">
+          <Link href={loginHref} className="rounded-xl border border-zinc-300 px-4 py-3 text-sm font-semibold text-zinc-900 hover:bg-zinc-50">
             Zaloguj się
           </Link>
           <a
@@ -154,50 +154,50 @@ export default function SuccessClient({
 
       {order && (
         <>
-          <div className="rounded-3xl border border-slate-700 bg-slate-900/55 p-6">
-            <h2 className="text-xl font-semibold text-white">Podsumowanie zamówienia</h2>
-            <div className="mt-4 grid gap-3 text-sm text-slate-300 sm:grid-cols-2">
+          <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-semibold text-zinc-900">Podsumowanie zamówienia</h2>
+            <div className="mt-4 grid gap-3 text-sm text-zinc-600 sm:grid-cols-2">
               <p>
-                Ilość produktów: <span className="font-semibold text-white">{order.totalQuantity}</span>
+                Ilość produktów: <span className="font-semibold text-zinc-900">{order.totalQuantity}</span>
               </p>
               <p>
-                Wartość zamówienia: <span className="font-semibold text-white">{formatMoney(order.totalAmount, order.currency)}</span>
+                Wartość zamówienia: <span className="font-semibold text-zinc-900">{formatMoney(order.totalAmount, order.currency)}</span>
               </p>
               <p>
-                Dostawa: <span className="font-semibold text-white">{formatMoney(order.shippingAmount, order.currency)}</span>
+                Dostawa: <span className="font-semibold text-zinc-900">{formatMoney(order.shippingAmount, order.currency)}</span>
               </p>
               <p>
-                Utworzone: <span className="font-semibold text-white">{new Date(order.createdAt).toLocaleString("pl-PL")}</span>
+                Utworzone: <span className="font-semibold text-zinc-900">{new Date(order.createdAt).toLocaleString("pl-PL")}</span>
               </p>
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-700 bg-slate-900/55 p-6">
-            <h2 className="text-xl font-semibold text-white">Pozycje w zamówieniu</h2>
+          <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-semibold text-zinc-900">Pozycje w zamówieniu</h2>
             <div className="mt-4 space-y-3">
               {order.items.map((item, idx) => (
-                <div key={item.id ?? `${item.productVariantId}-${idx}`} className="flex items-center gap-4 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+                <div key={item.id ?? `${item.productVariantId}-${idx}`} className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-4">
                   {item.mainImageUrl ? (
                     <Image
                       src={item.mainImageUrl}
                       alt={item.productNameSnapshot ?? "Produkt"}
-                      className="h-16 w-16 rounded-xl border border-slate-600 object-cover"
+                      className="h-16 w-16 rounded-xl border border-zinc-200 object-cover"
                       width={64}
                       height={64}
                     />
                   ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-xs text-slate-400">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-100 text-xs text-zinc-500">
                       brak zdjęcia
                     </div>
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-white">{item.productNameSnapshot ?? "Produkt"}</p>
-                    <p className="mt-1 text-xs text-slate-400">{item.variantAttributesSnapshot ?? "Wariant standard"}</p>
+                    <p className="truncate font-medium text-zinc-900">{item.productNameSnapshot ?? "Produkt"}</p>
+                    <p className="mt-1 text-xs text-zinc-500">{item.variantAttributesSnapshot ?? "Wariant standard"}</p>
                   </div>
 
-                  <div className="text-right text-sm text-slate-300">
-                    <p>Ilość: <span className="font-semibold text-white">{item.quantity}</span></p>
+                  <div className="text-right text-sm text-zinc-600">
+                    <p>Ilość: <span className="font-semibold text-zinc-900">{item.quantity}</span></p>
                     <p className="mt-1">{formatMoney(item.lineTotalSnapshot, order.currency)}</p>
                   </div>
                 </div>
