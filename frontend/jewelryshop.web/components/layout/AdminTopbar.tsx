@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-
-import { clearAccessToken, logout } from "@/lib/api/auth";
+import { logout } from "@/lib/api/auth";
 import { forgetCurrentCartCookie } from "@/lib/api/carts";
 import { emitCartUpdated } from "@/lib/cart/events";
 import { Button } from "@/components/ui/button";
@@ -18,7 +17,6 @@ export function AdminTopbar() {
     try {
       await logout();
       await forgetCurrentCartCookie().catch(()=> {});
-      clearAccessToken();
       emitCartUpdated(0);
       window.location.replace("/account/login");
     } finally {

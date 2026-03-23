@@ -7,7 +7,7 @@ import { AccountSidebar } from "@/components/layout/AccountSidebar";
 import { AccountCustomerHeader } from "@/components/layout/AccountCustomerHeader";
 import { getMeProfile } from "@/lib/api/me";
 import { ApiError } from "@/lib/api/client";
-import { getAuthChangedEventName } from "@/lib/auth/accessToken";
+import { getAuthChangedEventName } from "@/lib/api/auth";
 
 type AreaAuthRole = "anonymous" | "customer" | "admin";
 

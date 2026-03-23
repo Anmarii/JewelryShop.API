@@ -6,7 +6,7 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { clearAccessToken, getAuthMe, login, saveAccessToken, type UserRole } from "@/lib/api/auth";
+import { getAuthMe, login, type UserRole } from "@/lib/api/auth";
 
 function getDefaultHomeByRole(role: UserRole) {
   return role === "Admin" ? "/admin" : "/account";
@@ -41,15 +41,13 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      clearAccessToken();
       const user = await login({ email: email.trim().toLowerCase(), password, rememberMe: true });
-      saveAccessToken(user.accessToken);
-
+    
       let resolvedRole = user.role;
     try {
       const me = await getAuthMe();
       console.log("AUTH ME:", me);
-      resolvedRole = me.role;
+      if(me?.role) resolvedRole = me.role;
     } catch (err) {
       console.log("AUTH ME ERROR:", err);
     }

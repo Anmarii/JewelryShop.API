@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getOrders } from "@/lib/api/orders";
-import { clearAccessToken, logout } from "@/lib/api/auth";
+import { logout } from "@/lib/api/auth";
 import { deleteMeAccount, getMeProfile, updateMeProfile, type MeProfileDto } from "@/lib/api/me";
 
 type AccountForm = {
@@ -100,7 +100,6 @@ export default function AccountPage() {
         if (cancelled) return;
 
         if (e instanceof ApiError && e.status === 401) {
-          clearAccessToken();
           setIsAnonymous(true);
           setMe(null);
           setOrdersCount(0);
@@ -124,7 +123,6 @@ export default function AccountPage() {
 
     try {
       await logout();
-      clearAccessToken();
       setIsAnonymous(true);
       setMe(null);
       router.replace("/account/login");
@@ -187,7 +185,6 @@ export default function AccountPage() {
 
     try {
       await deleteMeAccount();
-      clearAccessToken();
       router.replace("/account/login");
     } catch (e: unknown) {
       setSaveMsg(e instanceof Error ? e.message : "Nie udało się usunąć konta.");

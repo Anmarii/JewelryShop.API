@@ -6,7 +6,7 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { register, saveAccessToken, type UserRole } from "@/lib/api/auth";
+import { register, type UserRole } from "@/lib/api/auth";
 
 function getDefaultHomeByRole(role: UserRole) {
   return role === "Admin" ? "/admin" : "/account";
@@ -57,7 +57,7 @@ export default function RegisterPage() {
 
     try {
       const user = await register({ displayName: displayName.trim(), email: email.trim().toLowerCase(), password });
-      saveAccessToken(user.accessToken);
+    
 
       const redirectTo = orderId
         ? `/orders/${orderId}${token ? `?token=${encodeURIComponent(token)}` : ""}`

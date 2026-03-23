@@ -8,10 +8,10 @@ import { Menu, User } from "lucide-react";
 import { CartNavLink } from "@/components/layout/CartNavLink";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { clearAccessToken, logout } from "@/lib/api/auth";
+import { logout } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import { getMeProfile } from "@/lib/api/me";
-import { getAuthChangedEventName } from "@/lib/auth/accessToken";
+import { getAuthChangedEventName } from "@/lib/api/auth";
 
 const customerAccountLinks = [
   { href: "/account", label: "Panel klienta" },
@@ -65,7 +65,6 @@ export function StorefrontHeader() {
 
     try {
       await logout();
-      clearAccessToken();
       router.push("/account/login");
       router.refresh();
       close();

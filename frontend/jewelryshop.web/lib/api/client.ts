@@ -1,5 +1,3 @@
-import { getAccessToken } from "@/lib/auth/accessToken";
-
 export class ApiError extends Error {
   status: number;
   payload?: unknown;
@@ -27,11 +25,6 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-
-  const accessToken = getAccessToken();
-  if (accessToken && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${accessToken}`);
-  }
 
   const response = await fetch(url, {
     ...init,
