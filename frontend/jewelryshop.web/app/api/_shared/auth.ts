@@ -3,7 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 
-const ACCESS_TOKEN_COOKIE = process.env.AUTH_COOKIE_NAME?.trim() || "auth_token";
+import { AUTH_COOKIE_NAME } from "@/lib/server/auth/cookieName";
 
 function isProduction() {
   return process.env.NODE_ENV === "production";
@@ -20,11 +20,11 @@ function getCookieOptions() {
 }
 
 export function setAccessTokenCookie(response: NextResponse, token: string) {
-  response.cookies.set(ACCESS_TOKEN_COOKIE, token, getCookieOptions());
+  response.cookies.set(AUTH_COOKIE_NAME, token, getCookieOptions());
 }
 
 export function clearAccessTokenCookie(response: NextResponse) {
-  response.cookies.set(ACCESS_TOKEN_COOKIE, "", {
+  response.cookies.set(AUTH_COOKIE_NAME, "", {
     ...getCookieOptions(),
     maxAge: 0,
     expires: new Date(0),
@@ -33,11 +33,11 @@ export function clearAccessTokenCookie(response: NextResponse) {
 
 export async function getAccessTokenFromCookie() {
   const cookieStore = await cookies();
-  return cookieStore.get(ACCESS_TOKEN_COOKIE)?.value ?? null;
+  return cookieStore.get(AUTH_COOKIE_NAME)?.value ?? null;
 }
 
 function parseCookieValue(rawSetCookie: string): string | null {
-  const pattern = new RegExp(`${ACCESS_TOKEN_COOKIE}=([^;]+)`);
+  const pattern = new RegExp(`${AUTH_COOKIE_NAME}=([^;]+)`);
   const match = rawSetCookie.match(pattern);
   return match?.[1] ?? null;
 }

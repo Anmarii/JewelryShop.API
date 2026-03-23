@@ -2,8 +2,9 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
+import { AUTH_COOKIE_NAME } from "@/lib/server/auth/cookieName";
 
-export const ACCESS_TOKEN_COOKIE = "auth_access_token";
+export const ACCESS_TOKEN_COOKIE = AUTH_COOKIE_NAME;
 
 function isProduction() {
   return process.env.NODE_ENV === "production";

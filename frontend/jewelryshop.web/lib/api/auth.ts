@@ -72,9 +72,9 @@ async function authFetch<T>(path: string, init: RequestInit): Promise<T> {
 }
 
 export async function login(request: LoginRequest) {
-const user = await authFetch<AuthUserDto>("/api/auth/register", {
+const user = await authFetch<AuthUserDto>("/api/auth/login", {
     method: "POST",
-     headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
   emitAuthChanged();
