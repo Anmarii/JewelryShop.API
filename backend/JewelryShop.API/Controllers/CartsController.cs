@@ -46,8 +46,6 @@ public class CartsController : ControllerBase
 
     private Guid? GetCartIdFromCookieOrNull(Guid? userId)
     {
-        if (Request.Cookies.TryGetValue(CartCookieName, out var raw) && Guid.TryParse(raw, out var directCartId))
-            return directCartId;
         if (userId.HasValue)
         {
             var userScopedCookieName = $"{CartCookieName}_{userId.Value:N}";
@@ -55,14 +53,8 @@ public class CartsController : ControllerBase
                 return scopedCartId;
         }
 
-        foreach (var cookie in Request.Cookies)
-        {
-            if (!cookie.Key.StartsWith($"{CartCookieName}_", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            if (Guid.TryParse(cookie.Value, out var fallbackCartId))
-                return fallbackCartId;
-        }
+        if (Request.Cookies.TryGetValue(CartCookieName, out var raw) && Guid.TryParse(raw, out var directCartId))
+            return directCartId;
 
         return null;
     }

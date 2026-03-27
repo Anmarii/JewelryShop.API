@@ -12,6 +12,8 @@ export class ApiError extends Error {
 
 const baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").trim().replace(/\/$/, "");
 
+const sameOriginApiPrefixes = ["/api/carts", "/api/auth", "/api/health"] as const; 
+
 function resolveUrl(path: string) {
   if (!path.startsWith("/")) {
     throw new ApiError(`Nieprawidłowa ścieżka API: ${path}`, 500);

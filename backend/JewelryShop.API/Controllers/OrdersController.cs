@@ -29,8 +29,6 @@ public class OrdersController : ControllerBase
 
     private Guid? GetCartIdFromCookieOrNull(Guid? userId)
     {
-        if (Request.Cookies.TryGetValue(CartCookieName, out var raw) && Guid.TryParse(raw, out var directCartId))
-            return directCartId;
         if (userId.HasValue)
         {
             var userScopedCookieName = $"{CartCookieName}_{userId.Value:N}";
@@ -38,14 +36,8 @@ public class OrdersController : ControllerBase
                 return scopedCartId;
         }
 
-        foreach (var cookie in Request.Cookies)
-        {
-            if (!cookie.Key.StartsWith($"{CartCookieName}_", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            if (Guid.TryParse(cookie.Value, out var fallbackCartId))
-                return fallbackCartId;
-        }
+        if (Request.Cookies.TryGetValue(CartCookieName, out var raw) && Guid.TryParse(raw, out var directCartId))
+            return directCartId;
 
         return null;
     }
@@ -59,6 +51,7 @@ public class OrdersController : ControllerBase
             Secure = Request.IsHttps,
             SameSite = SameSiteMode.Lax
         });
+        DeleteLegacyScopedCartCookies();
     }
 
     private void SetCartCookie(Guid cartId)
@@ -74,6 +67,22 @@ public class OrdersController : ControllerBase
                 Expires = DateTimeOffset.UtcNow.AddDays(30),
                 Path = "/"
             });
+        DeleteLegacyScopedCartCookies();
+    }
+
+    private void DeleteLegacyScopedCartCookies()
+    {
+        foreach (var cookieName in Request.Cookies.Keys.Where(k =>
+                     k.StartsWith($"{CartCookieName}_", StringComparison.OrdinalIgnoreCase)))
+        {
+            Response.Cookies.Delete(cookieName, new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax
+            });
+        }
     }
 
     [HttpGet("public/{orderId:guid}")]

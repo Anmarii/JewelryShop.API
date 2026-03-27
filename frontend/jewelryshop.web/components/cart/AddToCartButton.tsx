@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getCurrentCart  } from "@/lib/api/carts";
-import { getCartId } from "@/lib/cart/storage";
 import { addToCart, isCartConflictError } from "@/lib/cart/cartActions";
 
 type Props = {
@@ -39,11 +38,6 @@ export function AddToCartButton({ productVariantId, availableQuantity }: Props) 
         return;
       }
 
-      const cartId = getCartId();
-      if (!cartId) {
-        setQuantityInCart(0);
-        return;
-      }
 
       try {
         const cart = await getCurrentCart();
