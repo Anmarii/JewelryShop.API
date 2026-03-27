@@ -13,3 +13,20 @@ export function emitCartUpdated(totalQuantity: number) {
     }),
   );
 }
+
+export function subscribeCartUpdated(handler: (detail: CartUpdatedDetail) => void): () => void {
+  if (typeof window === "undefined") {
+    return () => undefined;
+  }
+
+  const listener = (event: Event) => {
+    const customEvent = event as CustomEvent<CartUpdatedDetail>;
+    handler(customEvent.detail);
+  };
+
+  window.addEventListener(CART_UPDATED_EVENT, listener);
+
+  return () => {
+    window.removeEventListener(CART_UPDATED_EVENT, listener);
+  };
+}

@@ -94,24 +94,25 @@ public class OrdersController : ControllerBase
         var userId = User.GetUserId();
         var cartIdFromCookie = GetCartIdFromCookieOrNull(userId);
 
-        IQueryable<Order> query;
-        if (userId.HasValue)
+        Order? order = null;
+
+        if (cartIdFromCookie.HasValue)
         {
-            query = _db.Orders.Where(o => o.UserId == userId.Value);
+            order = await _db.Orders
+                .AsNoTracking()
+                .Where(o => o.CartId == cartIdFromCookie.Value)
+                .OrderByDescending(o => o.CreatedAt)
+                .FirstOrDefaultAsync();
         }
-        else if (cartIdFromCookie.HasValue)
+        if (order is null && userId.HasValue)
         {
-            query = _db.Orders.Where(o => o.CartId == cartIdFromCookie.Value);
-        }
-        else
-        {
-            return NoContent();
+            order = await _db.Orders
+                .AsNoTracking()
+                .Where(o => o.UserId == userId.Value)
+                .OrderByDescending(o => o.CreatedAt)
+                .FirstOrDefaultAsync();
         }
 
-        var order = await query
-            .AsNoTracking()
-            .OrderByDescending(o => o.CreatedAt)
-            .FirstOrDefaultAsync();
 
         if (order is null || order.ShippingAddress is null || order.BillingAddress is null)
             return NoContent();
