@@ -1,0 +1,60 @@
+import "server-only";
+
+import { NextRequest, NextResponse } from "next/server";
+
+import { backendFetch, buildServerHeaders } from "@/app/api/_shared/backendClient";
+import { appendSetCookieHeaders } from "@/app/api/_shared/cookies";
+import { buildBackendHttpError, toErrorResponse } from "@/app/api/_shared/errors";
+
+function shouldReadBody(method: string) {
+  return method !== "GET" && method !== "HEAD";
+}
+
+async function toNextResponse(source: Response): Promise<NextResponse> {
+  const bodyText = await source.text();
+  const headers = new Headers();
+
+  const contentType = source.headers.get("content-type");
+  if (contentType) {
+    headers.set("content-type", contentType);
+  }
+
+  const location = source.headers.get("location");
+  if (location) {
+    headers.set("location", location);
+  }
+
+  appendSetCookieHeaders(source, headers);
+
+  return new NextResponse(bodyText || null, {
+    status: source.status,
+    headers,
+  });
+}
+
+export async function proxyToBackend(request: NextRequest, backendPath: string): Promise<NextResponse> {
+  try {
+    const search = request.nextUrl.search;
+    const requestBody = shouldReadBody(request.method) ? await request.text() : undefined;
+
+    const backendResponse = await backendFetch(`${backendPath}${search}`, {
+      method: request.method,
+      headers: buildServerHeaders(request.headers),
+      body: requestBody,
+      requestId: request.headers.get("x-request-id") ?? undefined,
+    });
+
+    if (!backendResponse.ok) {
+      throw await buildBackendHttpError(backendResponse);
+    }
+
+    return await toNextResponse(backendResponse);
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
+
+export function buildProxyPath(basePath: string, pathSegments?: string[]) {
+  const suffix = pathSegments && pathSegments.length > 0 ? `/${pathSegments.join("/")}` : "";
+  return `${basePath}${suffix}`;
+}

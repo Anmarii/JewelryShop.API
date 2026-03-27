@@ -11,13 +11,13 @@ import { formatMoney } from "@/lib/format/money";
 import { cancelOrder, getOrderById,restoreCartFromOrder, retryOrderPayment, type OrderDetailsDto } from "@/lib/api/orders";
 import { ApiError } from "@/lib/api/client";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+const MEDIA_BASE = process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "";
 
 function resolveImageUrl(url?: string | null) {
   if (!url) return "/file.svg";
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  if (!API_BASE) return url;
-  return `${API_BASE.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
+  if (!MEDIA_BASE) return url;
+  return `${MEDIA_BASE.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
 }
 
 export default function AccountOrderDetailsPage() {

@@ -11,14 +11,34 @@ export class ApiError extends Error {
 }
 
 const baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").trim().replace(/\/$/, "");
-
-const sameOriginApiPrefixes = ["/api/carts", "/api/auth", "/api/health"] as const; 
+const appUrl = (
+  process.env.INTERNAL_APP_URL ??
+  process.env.APP_URL ??
+  process.env.NEXT_PUBLIC_APP_URL ??
+  ""
+)
+  .trim()
+  .replace(/\/$/, "");
 
 function resolveUrl(path: string) {
   if (!path.startsWith("/")) {
     throw new ApiError(`Nieprawidłowa ścieżka API: ${path}`, 500);
   }
+ if (path.startsWith("/api/")) {
+    if (typeof window !== "undefined") {
+      return path;
+    }
 
+    if (appUrl) {
+      return `${appUrl}${path}`;
+    }
+
+    if (baseUrl) {
+      return `${baseUrl}${path}`;
+    }
+
+    return `http://localhost:3000${path}`;
+  }
   return baseUrl ? `${baseUrl}${path}` : path;
 }
 
