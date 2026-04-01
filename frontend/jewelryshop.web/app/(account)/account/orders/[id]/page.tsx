@@ -8,7 +8,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { cancelOrder, getOrderById,restoreCartFromOrder, retryOrderPayment, type OrderDetailsDto } from "@/lib/api/orders";
+import { cancelOrder, getOrderById,restoreCartFromOrder, retryOrderPayment } from "@/features/orders/api";
+import type { OrderDetailsDto } from "@/features/orders/types";
 import { ApiError } from "@/lib/api/client";
 
 const MEDIA_BASE = process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "";

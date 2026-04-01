@@ -8,8 +8,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { getOrderById, updateAdminOrderStatus, type OrderDetailsDto } from "@/lib/api/orders";
-
+import { getOrderById, updateAdminOrderStatus } from "@/features/orders/api";
+import type { OrderDetailsDto } from "@/features/orders/types";
 export default function AdminOrderDetailsPage() {
   const params = useParams<{ id: string }>();
   const orderId = params?.id;

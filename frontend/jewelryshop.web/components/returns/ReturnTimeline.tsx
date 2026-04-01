@@ -1,5 +1,5 @@
 import { formatDate } from "@/lib/format/date";
-import type { ReturnRequestEventDto } from "@/lib/api/returns";
+import type { ReturnRequestEventDto } from "@/features/returns/types";
 
 type Props = {
   events: ReturnRequestEventDto[];

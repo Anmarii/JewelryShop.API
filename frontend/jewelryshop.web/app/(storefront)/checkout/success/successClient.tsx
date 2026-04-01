@@ -3,8 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { apiFetch } from "@/lib/api/client";
-import { getPublicOrderByToken, type OrderDetailsDto } from "@/lib/api/orders";
+import { getOrderById, getPublicOrderByToken } from "@/features/orders/api";
+import type { OrderDetailsDto } from "@/features/orders/types";
 import { normalizeOrderStatus } from "@/lib/orders/normalizeStatus";
 
 function isFinalStatus(status: string) {
@@ -36,7 +36,7 @@ async function getOrder(orderId: string, accessToken?: string): Promise<OrderDet
     return getPublicOrderByToken(orderId, accessToken);
   }
 
-  return apiFetch<OrderDetailsDto>(`/api/orders/${orderId}`, { method: "GET" });
+  return getOrderById(orderId);
 }
 
 export default function SuccessClient({
@@ -93,7 +93,7 @@ export default function SuccessClient({
 
         if (!didCleanup && isPaymentFinal(normalized)) {
           setDidCleanup(true);
-          await apiFetch<void>("/api/carts/forget", { method: "POST" }).catch(() => {});
+          await fetch("/api/carts/forget", { method: "POST", credentials: "include" }).catch(() => {});
         }
 
         if (!isFinalStatus(normalized)) {

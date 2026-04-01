@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { getAdminReturns, type ReturnRequestListItemDto } from "@/lib/api/returns";
+import { getAdminReturns } from "@/features/returns/api";
+import type { ReturnRequestListItemDto } from "@/features/returns/types";
 import { formatMoney } from "@/lib/format/money";
 
 export default function AdminReturnsPage() {

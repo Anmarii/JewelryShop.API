@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { restoreCartFromOrder, restoreCartFromPublicOrder } from "@/lib/api/orders";
-
+import { restoreCartFromOrder, restoreCartFromPublicOrder } from "@/features/orders/api";
 type Props = {
   orderId?: string;
   token?: string;

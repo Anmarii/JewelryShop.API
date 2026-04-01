@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { getMyReturns, type ReturnRequestListItemDto } from "@/lib/api/returns";
+import { getMyReturns } from "@/features/returns/api";
+import type { ReturnRequestListItemDto } from "@/features/returns/types";
 import { ReturnStatusBadge } from "@/components/returns/ReturnStatusBadge";
 
 export default function ReturnsPage() {

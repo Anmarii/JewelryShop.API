@@ -3,11 +3,11 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { getOrderById, getPublicOrderByToken, cancelPublicOrder, restoreCartFromPublicOrder } from "@/lib/api/orders";
+import { getOrderById, getPublicOrderByToken, cancelPublicOrder, restoreCartFromPublicOrder } from "@/features/orders/api";
 import { normalizeOrderStatus } from "@/lib/orders/normalizeStatus";
-import type { OrderDetailsDto } from "@/lib/api/orders";
+import type { OrderDetailsDto } from "@/features/orders/api.ts";
 import { ApiError } from "@/lib/api/client";
-import { startPayment } from "@/lib/api/payments";
+import { startPayment } from "@features/payments/api";
 
 function formatMoney(amount: number, currency: string) {
   try {

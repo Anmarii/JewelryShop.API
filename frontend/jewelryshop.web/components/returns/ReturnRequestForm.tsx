@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { OrderItemDto } from "@/lib/api/orders";
-import { createReturnRequest } from "../../lib/api/returns";
+import type { OrderItemDto } from "@/features/orders/types.ts";
+import { createReturnRequest } from "@/features/returns/api";
+import type { ReturnRequestDetailsDto } from "@/features/returns/types.ts";
 
 type Props = {
   orderId: string;
@@ -19,23 +20,6 @@ type LineState = {
   note: string;
 };
 
-type ReturnLineDto = {
-  orderItemId: string;
-  quantityRequested: number;
-  reasonCode: string;
-};
-
-type ReturnShipmentDto = {
-  labelUrl?: string | null;
-};
-
-type ReturnRequestDetailsDto = {
-  rmaNumber: string;
-  orderId: string;
-  reason: string;
-  lines: ReturnLineDto[];
-  shipments?: ReturnShipmentDto[];
-};
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 
@@ -132,7 +116,7 @@ export function ReturnRequestForm({ orderId, items }: Props) {
     if (!popup) return;
 
     const linesHtml = ret.lines
-      .map((line: ReturnLineDto) => `<tr><td>${line.orderItemId}</td><td>${line.quantityRequested}</td><td>${line.reasonCode}</td></tr>`)
+      .map((line) => `<tr><td>${line.orderItemId}</td><td>${line.quantityRequested}</td><td>${line.reasonCode}</td></tr>`)
       .join("");
 
     popup.document.write(`

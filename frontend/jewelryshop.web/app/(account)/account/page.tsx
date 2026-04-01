@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getOrders } from "@/lib/api/orders";
+import { getOrders } from "@/features/orders/api";
 import { logout } from "@/lib/api/auth";
 import { deleteMeAccount, getMeProfile, updateMeProfile, type MeProfileDto } from "@/lib/api/me";
 

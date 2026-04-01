@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { getOrderById, type OrderDetailsDto } from "@/lib/api/orders";
+import { getOrderById } from "@/features/orders/api";
+import type { OrderDetailsDto } from "@/features/orders/types";
 import { ReturnRequestForm } from "@/components/returns/ReturnRequestForm";
 
 export default function CreateReturnFromOrderPage() {

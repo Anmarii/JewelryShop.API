@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { formatMoney } from "@/lib/format/money";
-import type { ReturnRequestLineDto } from "@/lib/api/returns";
+import type { ReturnRequestLineDto } from "@/features/returns/types.ts";
 
 type Props = {
   lines: ReturnRequestLineDto[];

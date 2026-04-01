@@ -7,7 +7,8 @@ import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { getAdminOrders, type AdminOrderListItemDto } from "@/lib/api/orders";
+import { getAdminOrders } from "@/features/orders/api";
+import type { AdminOrderListItemDto } from "@/features/orders/types";
 
 const paymentOptions = ["", "Pending", "Authorized", "Paid", "Failed", "Refunded", "PartiallyRefunded"];
 const fulfillmentOptions = ["", "Unfulfilled", "Processing", "Packed", "ReadyToShip", "Shipped", "Delivered", "Returned"];

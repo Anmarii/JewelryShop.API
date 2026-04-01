@@ -9,15 +9,14 @@ import { formatMoney } from "@/lib/format/money";
 import { ReturnLineTable } from "@/components/returns/ReturnLineTable";
 import {
   getAdminReturnById,
-  type UpdateReturnStatusDto,
-  type ReturnRequestDetailsDto,
-  type ReturnRequestLineDto
-} from "@/lib/api/returns";
-import {
-  updateAdminReturnStatus,
-  inspectAdminReturnLine,
-  refundAdminReturn
-} from "@/lib/api/adminReturns";
+  refundAdminReturn,
+  updateAdminReturnStatus
+} from "@/features/returns/api";
+import type {
+  ReturnRequestDetailsDto,
+  ReturnRequestLineDto,
+  UpdateReturnStatusDto
+} from "@/features/returns/types";
 
 export default function AdminReturnDetailsPage() {
   const params = useParams<{ id: string }>();

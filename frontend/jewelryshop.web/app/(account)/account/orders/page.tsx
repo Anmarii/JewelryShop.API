@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 
 import { formatDate } from "@/lib/format/date";
 import { formatMoney } from "@/lib/format/money";
-import { cancelOrder, getOrders, retryOrderPayment, type MyOrderListItemDto } from "@/lib/api/orders";
+import { cancelOrder, getOrders, retryOrderPayment } from "@/features/orders/api";
+import type { MyOrderListItemDto } from "@/features/orders/types";
 import { ApiError } from "@/lib/api/client";
 
 export default function OrdersPage() {
