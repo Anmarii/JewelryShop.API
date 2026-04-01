@@ -37,6 +37,9 @@ async function paymentsFetch<T>(path: string, init: RequestInit = {}): Promise<T
 export function startPayment(orderId: string, provider: PaymentProvider = "Stripe") {
   return paymentsFetch<StartPaymentResponseDto>("/api/payments/start", {
     method: "POST",
+    headers: {
+      "Content-Type": "application/json", 
+    },
     body: JSON.stringify({ orderId, provider }),
   });
 }

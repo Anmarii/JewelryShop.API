@@ -31,6 +31,7 @@ public class CartsController : ControllerBase
                 Expires = DateTimeOffset.UtcNow.AddDays(30),
                 Path = "/"
             });
+        DeleteLegacyScopedCartCookies();
     }
 
     private void DeleteCartCookie()
@@ -42,6 +43,22 @@ public class CartsController : ControllerBase
             Secure = Request.IsHttps,
             SameSite = SameSiteMode.Lax
         });
+        DeleteLegacyScopedCartCookies();
+    }
+
+    private void DeleteLegacyScopedCartCookies()
+    {
+        foreach (var cookieName in Request.Cookies.Keys.Where(k =>
+                     k.StartsWith($"{CartCookieName}_", StringComparison.OrdinalIgnoreCase)))
+        {
+            Response.Cookies.Delete(cookieName, new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = true,
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax
+            });
+        }
     }
 
     private Guid? GetCartIdFromCookieOrNull(Guid? userId)

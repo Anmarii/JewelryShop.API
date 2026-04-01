@@ -37,9 +37,16 @@ export async function proxyToBackend(request: NextRequest, backendPath: string):
     const search = request.nextUrl.search;
     const requestBody = shouldReadBody(request.method) ? await request.text() : undefined;
 
+    const originalContentType = request.headers.get("content-type");
+
     const backendResponse = await backendFetch(`${backendPath}${search}`, {
       method: request.method,
-      headers: buildServerHeaders(request.headers),
+      headers: buildServerHeaders(
+        request.headers,
+        requestBody
+          ? { "Content-Type": originalContentType ?? "application/json" }
+          : undefined
+      ),
       body: requestBody,
       requestId: request.headers.get("x-request-id") ?? undefined,
     });
