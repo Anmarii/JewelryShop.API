@@ -17,11 +17,13 @@ namespace JewelryShop.API.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _orders;
+    private readonly ICartService _cartService;
     private readonly AppDbContext _db;
 
-    public OrdersController(IOrderService orders, AppDbContext db)
+    public OrdersController(IOrderService orders,ICartService cartService ,AppDbContext db)
     {
         _orders = orders;
+        _cartService = cartService;
         _db = db;
     }
 
@@ -104,12 +106,25 @@ public class OrdersController : ControllerBase
         var cartIdFromCookie = GetCartIdFromCookieOrNull(userId);
 
         Order? order = null;
+        Guid? resolvedCartId = null;
 
         if (cartIdFromCookie.HasValue)
         {
+            try
+            {
+                var resolvedCart = await _cartService.ResolveCurrentCartEntityAsync(userId, cartIdFromCookie, createIfMissing: false);
+                resolvedCartId = resolvedCart.Id;
+            }
+            catch (CartItemNotFoundException)
+            {
+                resolvedCartId = null;
+            }
+        }
+        if (resolvedCartId.HasValue) 
+        {
             order = await _db.Orders
                 .AsNoTracking()
-                .Where(o => o.CartId == cartIdFromCookie.Value)
+                .Where(o => o.CartId == resolvedCartId.Value && (userId.HasValue ? o.UserId==userId.Value : o.UserId == null))
                 .OrderByDescending(o => o.CreatedAt)
                 .FirstOrDefaultAsync();
         }
