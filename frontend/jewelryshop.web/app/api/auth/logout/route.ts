@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { clearAccessTokenCookie } from "@/app/api/_shared/auth";
-import { appendSetCookieHeaders } from "../../_shared/cookies";
+import { appendSetCookieHeaders } from "@/app/api/_shared/cookies";
 import { backendFetch, buildServerHeaders } from "@/app/api/_shared/backendClient";
 
 function clearCartCookies (request: NextRequest, response: NextResponse) {

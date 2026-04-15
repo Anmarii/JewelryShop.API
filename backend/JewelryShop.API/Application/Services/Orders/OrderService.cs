@@ -132,7 +132,8 @@ public sealed class OrderService : IOrderService
                 .AsNoTracking()
                 .Where(r =>
                     r.ProductVariantId == item.ProductVariantId &&
-                    r.Status == StockReservationStatus.Reserved)
+                    r.Status == StockReservationStatus.Reserved &&
+                    r.ReservedUntil > now)
                 .SumAsync(r => (int?)r.Quantity) ?? 0;
 
             var effectiveAvailable = variantData.Available - reservedElsewhere;

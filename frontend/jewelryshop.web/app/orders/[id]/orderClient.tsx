@@ -5,9 +5,9 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { getOrderById, getPublicOrderByToken, cancelPublicOrder, restoreCartFromPublicOrder } from "@/features/orders/api";
 import { normalizeOrderStatus } from "@/lib/orders/normalizeStatus";
-import type { OrderDetailsDto } from "@/features/orders/api.ts";
+import type { OrderDetailsDto } from "@/features/orders/types.ts";
 import { ApiError } from "@/lib/api/client";
-import { startPayment } from "@features/payments/api";
+import { startPayment } from "@/features/payments/api";
 
 function formatMoney(amount: number, currency: string) {
   try {

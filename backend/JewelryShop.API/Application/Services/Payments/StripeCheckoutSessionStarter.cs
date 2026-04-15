@@ -45,6 +45,7 @@ public sealed class StripeCheckoutSessionStarter
             var reservedElsewhere = await _db.OrderStockReservations
                 .Where(r => r.ProductVariantId == item.ProductVariantId
                             && r.Status == StockReservationStatus.Reserved
+                            && r.ReservedUntil > now
                             && r.OrderId != order.Id)
                 .SumAsync(r => (int?)r.Quantity) ?? 0;
 
@@ -53,7 +54,10 @@ public sealed class StripeCheckoutSessionStarter
                 throw new NotEnoughStockException(item.ProductVariantId, item.Quantity, effectiveAvailable, 0);
 
             var reservedForThisOrder = order.StockReservations
-                .Where(r => r.ProductVariantId == item.ProductVariantId && r.Status == StockReservationStatus.Reserved)
+                .Where(r =>
+                    r.ProductVariantId == item.ProductVariantId &&
+                    r.Status == StockReservationStatus.Reserved &&
+                    r.ReservedUntil > now)
                 .Sum(r => r.Quantity);
 
             var missingReservationQuantity = item.Quantity - reservedForThisOrder;
@@ -67,6 +71,8 @@ public sealed class StripeCheckoutSessionStarter
                 ProductVariantId = item.ProductVariantId,
                 Quantity = missingReservationQuantity,
                 Status = StockReservationStatus.Reserved,
+                ReservedUntil = now.AddMinutes(15),
+                UpdatedAt = now,
                 CreatedAt = now
             });
 

@@ -234,6 +234,19 @@ public sealed class CartService : ICartService
         )
         .OrderBy(x => x.CreatedAt)
         .ToListAsync();
+        var now = DateTime.UtcNow;
+        var variantIds = rows.Select(x => x.ProductVariantId).Distinct().ToList();
+        var activeReservationsByVariant = variantIds.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await _db.OrderStockReservations
+                .AsNoTracking()
+                .Where(r =>
+                    variantIds.Contains(r.ProductVariantId) &&
+                    r.Status == StockReservationStatus.Reserved &&
+                    r.ReservedUntil > now)
+                .GroupBy(r => r.ProductVariantId)
+                .Select(g => new { VariantId = g.Key, ReservedQuantity = g.Sum(x => x.Quantity) })
+                .ToDictionaryAsync(x => x.VariantId, x => x.ReservedQuantity);
 
         var response = new ValidateCartResponse
         {
@@ -249,7 +262,9 @@ public sealed class CartService : ICartService
             {
                 ProductVariantId = x.ProductVariantId,
                 RequestedQuantity = x.RequestedQuantity,
-                AvailableQuantity = x.AvailableQuantity,
+                AvailableQuantity = Math.Max(
+                    0,
+                    x.AvailableQuantity - activeReservationsByVariant.GetValueOrDefault(x.ProductVariantId)),
                 IsProductActive = x.IsProductActive,
                 CurrentUnitPrice = x.CurrentUnitPrice,
                 PriceAtAdd = priceAtAdd,
@@ -277,7 +292,7 @@ public sealed class CartService : ICartService
                 });
             }
 
-            if (x.AvailableQuantity <= 0)
+            if (itemResult.AvailableQuantity <= 0)
             {
                 itemResult.Issues.Add(new CartValidationIssue
                 {
@@ -285,13 +300,13 @@ public sealed class CartService : ICartService
                     Message = "Brak produktu na stanie. Pozycja nie może być kupiona."
                 });
             }
-            else if (x.RequestedQuantity > x.AvailableQuantity)
+            else if (x.RequestedQuantity > itemResult.AvailableQuantity)
             {
                 itemResult.Issues.Add(new CartValidationIssue
                 {
                     Code = "QTY_EXCEEDS_STOCK",
                     Message = "Ilość w koszyku przekracza dostępny stan. Należy zmniejszyć ilość.",
-                    SuggestedQuantity = x.AvailableQuantity
+                    SuggestedQuantity = itemResult.AvailableQuantity
                 });
             }
 

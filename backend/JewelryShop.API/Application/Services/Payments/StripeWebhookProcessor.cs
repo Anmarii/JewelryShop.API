@@ -146,11 +146,12 @@ public sealed class StripeWebhookProcessor
             }
 
             var payment = await FindOrCreateStripePaymentAsync(order, paymentId, providerSessionId, providerPaymentId);
+            var now = DateTime.UtcNow;
 
             if (order.PaymentStatus == PaymentStatus.Paid)
             {
                 payment.Status = PaymentStatus.Paid;
-                payment.UpdatedAt = DateTime.UtcNow;
+                payment.UpdatedAt = now;
 
                 await CloseAndClearCartAsync(order);
 
@@ -159,16 +160,25 @@ public sealed class StripeWebhookProcessor
                     Id = Guid.NewGuid(),
                     StripeEventId = eventId,
                     EventType = eventType,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = now
                 });
 
                 await _db.SaveChangesAsync();
                 await tx.CommitAsync();
                 return;
             }
+            foreach (var expiredReservation in order.StockReservations.Where(r =>
+                         r.Status == StockReservationStatus.Reserved &&
+                         r.ReservedUntil <= now))
+            {
+                expiredReservation.Status = StockReservationStatus.Released;
+                expiredReservation.UpdatedAt = now;
+            }
 
             var reservations = order.StockReservations
-                .Where(r => r.Status == StockReservationStatus.Reserved)
+                .Where(r =>
+                    r.Status == StockReservationStatus.Reserved &&
+                    r.ReservedUntil > now)
                 .ToList();
 
             foreach (var reservation in reservations)
@@ -179,15 +189,24 @@ public sealed class StripeWebhookProcessor
                 if (inventory is null || inventory.Quantity < reservation.Quantity)
                 {
                     order.PaymentStatus = PaymentStatus.Failed;
-                    order.UpdatedAt = DateTime.UtcNow;
+                    order.UpdatedAt = now;
+
+                    foreach (var pendingReservation in reservations.Where(r => r.Status == StockReservationStatus.Reserved))
+                    {
+                        pendingReservation.Status = StockReservationStatus.Released;
+                        pendingReservation.UpdatedAt = now;
+                    }
+
+                    payment.Status = PaymentStatus.Failed;
+                    payment.UpdatedAt = now;
                     break;
                 }
 
                 inventory.Quantity -= reservation.Quantity;
-                inventory.UpdatedAt = DateTime.UtcNow;
+                inventory.UpdatedAt = now;
 
                 reservation.Status = StockReservationStatus.Converted;
-                reservation.UpdatedAt = DateTime.UtcNow;
+                reservation.UpdatedAt = now;
             }
 
             if (order.PaymentStatus != PaymentStatus.Failed)
@@ -195,12 +214,12 @@ public sealed class StripeWebhookProcessor
                 order.PaymentStatus = PaymentStatus.Paid;
                 order.Status = OrderStatus.Confirmed;
                 order.FulfillmentStatus = FulfillmentStatus.Processing;
-                order.PaidAt = DateTime.UtcNow;
-                order.UpdatedAt = DateTime.UtcNow;
+                order.PaidAt = now;
+                order.UpdatedAt = now;
 
                 payment.Status = PaymentStatus.Paid;
-                payment.PaidAt ??= DateTime.UtcNow;
-                payment.UpdatedAt = DateTime.UtcNow;
+                payment.PaidAt ??= now;
+                payment.UpdatedAt = now;
 
                 await CloseAndClearCartAsync(order);
 
@@ -218,7 +237,7 @@ public sealed class StripeWebhookProcessor
                 Id = Guid.NewGuid(),
                 StripeEventId = eventId,
                 EventType = eventType,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = now
             });
 
             await _db.SaveChangesAsync();

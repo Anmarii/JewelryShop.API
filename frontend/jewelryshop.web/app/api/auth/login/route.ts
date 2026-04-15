@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { getAccessTokenFromBackendSetCookie, setAccessTokenCookie } from "@/app/api/_shared/auth";
 import { backendFetch, buildServerHeaders } from "@/app/api/_shared/backendClient";
+import { appendSetCookieHeaders } from "@/app/api/_shared/cookies";
 import { buildBackendHttpError, toErrorResponse } from "@/app/api/_shared/errors";
 
 type LoginRequest = {
@@ -11,7 +11,6 @@ type LoginRequest = {
 };
 
 type BackendLoginResponse = {
-  accessToken?: string;
   id: string;
   email: string;
   displayName?: string | null;
@@ -34,8 +33,6 @@ export async function POST(request: Request) {
     }
 
     const result = (await backendResponse.json()) as BackendLoginResponse;
-
-    const accessToken = result.accessToken ?? getAccessTokenFromBackendSetCookie(backendResponse);
     const response = NextResponse.json(
       {
         id: result.id,
@@ -45,9 +42,7 @@ export async function POST(request: Request) {
       },
       { status: 200 },
     );
-    if (accessToken) {
-      setAccessTokenCookie(response, accessToken);
-    }
+    appendSetCookieHeaders(backendResponse, response.headers);
 
     return response;
   } catch (error) {
