@@ -10,11 +10,17 @@ import {
   getShippingMethods,
   startPayment,
   validateCurrentCart,
+  CheckoutApiError,
 } from "@/features/checkout/api";
 import { initialForm, mapPrefillToForm } from "@/features/checkout/mappers";
 import type { AddressForm, PaymentProvider, UseCheckoutResult } from "@/features/checkout/types.ts";
 
-const blockingIssueCodes = new Set(["VARIANT_NOT_FOUND", "INACTIVE_PRODUCT", "OUT_OF_STOCK", "QTY_EXCEEDS_STOCK"]);
+const blockingIssueCodes = new Set([
+  "VARIANT_NOT_FOUND",
+  "INACTIVE_PRODUCT",
+  "OUT_OF_STOCK",
+  "QTY_EXCEEDS_STOCK",
+]);
 
 function hasValue(value: string) {
   return value.trim().length > 0;
@@ -51,7 +57,15 @@ export function useCheckout(): UseCheckoutResult {
 
         if (!active) return;
 
-        setForm((previous) => mapPrefillToForm(checkoutPrefill, meResult, previous, shippingMethods[0]?.code || ""));
+        setForm((previous) =>
+          mapPrefillToForm(
+            checkoutPrefill,
+            meResult,
+            previous,
+            shippingMethods[0]?.code || ""
+          )
+        );
+
         setPendingOrderId(checkoutPrefill?.pendingOrderId ?? null);
         setCart(cartData);
         setValidation(cartValidation);
@@ -85,7 +99,15 @@ export function useCheckout(): UseCheckoutResult {
 
   const isShippingValid = useMemo(() => {
     const a = form.shippingAddress;
-    return [form.email, form.shippingMethodCode, a.fullName, a.line1, a.postalCode, a.city, a.country].every(hasValue);
+    return [
+      form.email,
+      form.shippingMethodCode,
+      a.fullName,
+      a.line1,
+      a.postalCode,
+      a.city,
+      a.country,
+    ].every(hasValue);
   }, [form]);
 
   const isBillingValid = useMemo(() => {
@@ -101,9 +123,18 @@ export function useCheckout(): UseCheckoutResult {
     }
 
     return isShippingValid && isBillingValid;
-  }, [isBillingValid, isLoggedIn, isShippingValid, form.email, form.shippingMethodCode, hasSavedAddress, useSavedAddress]);
+  }, [
+    isBillingValid,
+    isLoggedIn,
+    isShippingValid,
+    form.email,
+    form.shippingMethodCode,
+    hasSavedAddress,
+    useSavedAddress,
+  ]);
 
-  const isCheckoutBlocked = !cart || cart.items.length === 0 || !validation?.isValid || !isFormValid;
+  const isCheckoutBlocked =
+    !cart || cart.items.length === 0 || !validation?.isValid || !isFormValid;
 
   const checkoutBlockingReasons = useMemo(() => {
     const reasons = new Set<string>();
@@ -113,7 +144,9 @@ export function useCheckout(): UseCheckoutResult {
 
     if (cart && validation && !validation.isValid) {
       for (const item of validation.items) {
-        const productName = cart.items.find((entry) => entry.productVariantId === item.productVariantId)?.productName ?? "Produkt";
+        const productName =
+          cart.items.find((entry) => entry.productVariantId === item.productVariantId)
+            ?.productName ?? "Produkt";
 
         for (const issue of item.issues ?? []) {
           if (blockingIssueCodes.has(issue.code)) {
@@ -126,7 +159,11 @@ export function useCheckout(): UseCheckoutResult {
     return [...reasons];
   }, [cart, isFormValid, validation]);
 
-  const setAddressField = (type: "shippingAddress" | "billingAddress", field: keyof AddressForm, value: string) => {
+  const setAddressField = (
+    type: "shippingAddress" | "billingAddress",
+    field: keyof AddressForm,
+    value: string
+  ) => {
     setForm((prev) => ({
       ...prev,
       [type]: {
@@ -136,8 +173,47 @@ export function useCheckout(): UseCheckoutResult {
     }));
   };
 
+  const buildCheckoutPayload = () => {
+    const shippingAddress = form.shippingAddress;
+    const billingAddress = billingSameAsShipping ? form.shippingAddress : form.billingAddress;
+    const shouldUseSaved = isLoggedIn && hasSavedAddress && useSavedAddress;
+
+    return {
+      customerEmail: form.email.trim().toLowerCase(),
+      customerName: shouldUseSaved
+        ? null
+        : shippingAddress.fullName.trim() || null,
+      shippingMethodCode: form.shippingMethodCode,
+      useDefaultAddress: shouldUseSaved,
+      saveAsDefaultAddress: isLoggedIn && !shouldUseSaved && saveAsDefaultAddress,
+      billingAddress: {
+        fullName: billingAddress.fullName,
+        company: billingAddress.company || null,
+        line1: billingAddress.line1,
+        postalCode: billingAddress.postalCode,
+        city: billingAddress.city,
+        country: billingAddress.country,
+        phone: billingAddress.phone || null,
+      },
+      shippingAddress: {
+        fullName: shippingAddress.fullName,
+        company: shippingAddress.company || null,
+        line1: shippingAddress.line1,
+        postalCode: shippingAddress.postalCode,
+        city: shippingAddress.city,
+        country: shippingAddress.country,
+        phone: shippingAddress.phone || null,
+      },
+    };
+  };
+
+  const tryStartPaymentForExistingOrder = async (orderId: string) => {
+    const payment = await startPayment(orderId, paymentProvider);
+    window.location.href = payment.redirectUrl;
+  };
+
   const submitOrder = async () => {
-    if (isCheckoutBlocked) return;
+    if (isCheckoutBlocked || submitting) return;
 
     setSubmitting(true);
     setMessage(null);
@@ -148,51 +224,40 @@ export function useCheckout(): UseCheckoutResult {
 
       if (!latestValidation.isValid) {
         setMessage("Koszyk zmienił się (np. brak stanu). Popraw pozycje i spróbuj ponownie.");
-        setSubmitting(false);
         return;
       }
 
+      // 1. Jeśli istnieje pending order, najpierw próbujemy wznowić płatność.
       if (pendingOrderId) {
-        const payment = await startPayment(pendingOrderId, paymentProvider);
-        window.location.href = payment.redirectUrl;
-        return;
+        try {
+          await tryStartPaymentForExistingOrder(pendingOrderId);
+          return;
+        } catch (error) {
+          // Jeśli backend mówi, że ten order nie nadaje się już do płatności,
+          // czyścimy lokalny stan i spróbujemy utworzyć nowy order.
+          if (error instanceof CheckoutApiError && (error.status === 404 || error.status === 409 || error.status === 400)) {
+            console.warn("Pending order is no longer payable. Falling back to new checkout.", error);
+            setPendingOrderId(null);
+          } else {
+            throw error;
+          }
+        }
       }
 
-      const shippingAddress = form.shippingAddress;
-      const billingAddress = billingSameAsShipping ? form.shippingAddress : form.billingAddress;
-      const shouldUseSaved = isLoggedIn && hasSavedAddress && useSavedAddress;
+      // 2. Jeśli nie ma pending order albo stary przestał być poprawny -> tworzymy nowy.
+      const order = await checkoutOrder(buildCheckoutPayload());
+      setPendingOrderId(order.id);
 
-      const order = await checkoutOrder({
-        customerEmail: form.email.trim().toLowerCase(),
-        customerName: shippingAddress.fullName.trim() || null,
-        shippingMethodCode: form.shippingMethodCode,
-        useDefaultAddress: shouldUseSaved,
-        saveAsDefaultAddress: isLoggedIn && !shouldUseSaved && saveAsDefaultAddress,
-        billingAddress: {
-          fullName: billingAddress.fullName,
-          company: billingAddress.company || null,
-          line1: billingAddress.line1,
-          postalCode: billingAddress.postalCode,
-          city: billingAddress.city,
-          country: billingAddress.country,
-          phone: billingAddress.phone || null,
-        },
-        shippingAddress: {
-          fullName: shippingAddress.fullName,
-          company: shippingAddress.company || null,
-          line1: shippingAddress.line1,
-          postalCode: shippingAddress.postalCode,
-          city: shippingAddress.city,
-          country: shippingAddress.country,
-          phone: shippingAddress.phone || null,
-        },
-      });
-
-      const payment = await startPayment(order.id, paymentProvider);
-      window.location.href = payment.redirectUrl;
+      // 3. Start płatności dla nowo utworzonego ordera.
+      await tryStartPaymentForExistingOrder(order.id);
     } catch (error: unknown) {
       console.error(error);
-      setMessage(error instanceof Error ? error.message : "Nie udało się rozpocząć płatności.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Nie udało się rozpocząć płatności."
+      );
+    } finally {
       setSubmitting(false);
     }
   };
@@ -221,10 +286,14 @@ export function useCheckout(): UseCheckoutResult {
     setSaveAsDefaultAddress,
     setBillingSameAsShipping,
     setPaymentProvider,
-    setShippingMethodCode: (value) => setForm((prev) => ({ ...prev, shippingMethodCode: value })),
-    setEmail: (value) => setForm((prev) => ({ ...prev, email: value })),
-    setShippingField: (field, value) => setAddressField("shippingAddress", field, value),
-    setBillingField: (field, value) => setAddressField("billingAddress", field, value),
+    setShippingMethodCode: (value) =>
+      setForm((prev) => ({ ...prev, shippingMethodCode: value })),
+    setEmail: (value) =>
+      setForm((prev) => ({ ...prev, email: value })),
+    setShippingField: (field, value) =>
+      setAddressField("shippingAddress", field, value),
+    setBillingField: (field, value) =>
+      setAddressField("billingAddress", field, value),
     submitOrder,
   };
 }

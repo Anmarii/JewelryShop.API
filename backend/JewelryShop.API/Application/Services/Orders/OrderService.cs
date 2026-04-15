@@ -4,6 +4,7 @@ using JewelryShop.API.Application.Email;
 using JewelryShop.API.Data;
 using JewelryShop.API.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 using System.Security.Cryptography;
 
 namespace JewelryShop.API.Application.Services.Orders;
@@ -67,19 +68,30 @@ public sealed class OrderService : IOrderService
 
         var (billingAddress, shippingAddress) = ResolveCheckoutAddresses(request, user);
 
-        // Jedno wspólne źródło prawdy dla current cart
         var resolvedCart = await _cartService.ResolveCurrentCartEntityAsync(
             userId,
             cartIdFromCookie,
             createIfMissing: false);
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
         var cart = await _db.Carts
             .Include(c => c.Items)
                 .ThenInclude(i => i.ProductVariant)
-            .FirstOrDefaultAsync(c => c.Id == resolvedCart.Id && !c.IsCheckedOut);
+            .FirstOrDefaultAsync(c => c.Id == resolvedCart.Id);
 
         if (cart is null)
             throw new CartNotFoundException(resolvedCart.Id);
+
+        var existingPendingOrder = await FindExistingPendingOrderForCartAsync(cart.Id);
+        if (existingPendingOrder is not null)
+        {
+            await transaction.CommitAsync();
+            return await MapOrderDetailsAsync(existingPendingOrder.Id);
+        }
+
+        if (cart.IsCheckedOut)
+            throw new InvalidOperationException("Cart has already been checked out.");
 
         if (cart.Items.Count == 0)
             throw new CartEmptyException(cart.Id);
@@ -95,7 +107,6 @@ public sealed class OrderService : IOrderService
             if (item.Quantity <= 0)
                 throw new InvalidQuantityException($"Invalid quantity: {item.Quantity}");
 
-            // kontrola produktu aktywnego
             var variantData = await _db.ProductVariants
                 .AsNoTracking()
                 .Where(v => v.Id == item.ProductVariantId)
@@ -117,12 +128,21 @@ public sealed class OrderService : IOrderService
             if (!variantData.ProductIsActive)
                 throw new InactiveProductException("Product is inactive.");
 
-            if (item.Quantity > variantData.Available)
+            var reservedElsewhere = await _db.OrderStockReservations
+                .AsNoTracking()
+                .Where(r =>
+                    r.ProductVariantId == item.ProductVariantId &&
+                    r.Status == StockReservationStatus.Reserved)
+                .SumAsync(r => (int?)r.Quantity) ?? 0;
+
+            var effectiveAvailable = variantData.Available - reservedElsewhere;
+
+            if (item.Quantity > effectiveAvailable)
             {
                 throw new NotEnoughStockException(
                     variantId: item.ProductVariantId,
                     requested: item.Quantity,
-                    available: variantData.Available,
+                    available: effectiveAvailable,
                     currentInCart: item.Quantity
                 );
             }
@@ -160,7 +180,7 @@ public sealed class OrderService : IOrderService
             BillingAddress = MapAddress(billingAddress),
             ShippingAddress = MapAddress(shippingAddress),
             PublicToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
-            PublicTokenExpiresAt = DateTime.UtcNow.AddDays(14),
+            PublicTokenExpiresAt = now.AddDays(14),
             CreatedAt = now,
             UpdatedAt = null
         };
@@ -232,11 +252,12 @@ public sealed class OrderService : IOrderService
                 user.UpdatedAt = now;
             }
         }
-        // Zamknięcie koszyka po checkout
+
         cart.IsCheckedOut = true;
         cart.UpdatedAt = now;
 
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         if (!string.IsNullOrWhiteSpace(order.CustomerEmail))
         {
@@ -246,9 +267,9 @@ public sealed class OrderService : IOrderService
             }
             catch
             {
-
             }
         }
+
         return await MapOrderDetailsAsync(order.Id);
     }
 
@@ -281,21 +302,35 @@ public sealed class OrderService : IOrderService
         return await MapOrderAsync(order);
     }
 
+    private async Task<Order?> FindExistingPendingOrderForCartAsync(Guid cartId)
+    {
+        return await _db.Orders
+            .AsNoTracking()
+            .Where(o => o.CartId == cartId)
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync(o =>
+                o.Status == OrderStatus.Pending &&
+                o.PaymentStatus != PaymentStatus.Paid &&
+                o.PaymentStatus != PaymentStatus.Refunded &&
+                o.PaymentStatus != PaymentStatus.PartiallyRefunded);
+    }
+
     private static (OrderAddressDto BillingAddress, OrderAddressDto ShippingAddress)
         ResolveCheckoutAddresses(CheckoutOrderRequest request, AppUser? user)
     {
-        if (request.UseDafaultAddress)
+        if (request.UseDefaultAddress)
         {
             if (user is null || !HasUserDefaultAddress(user))
-                throw new ArgumentException("Default address is not avaible for this user.");
+                throw new ArgumentException("Default address is not available for this user.");
 
             var defaultAddress = MapDefaultAddress(user);
             return (defaultAddress, defaultAddress);
         }
-        if (request.BillingAddress is null || request.ShippingAddress is null)
-            throw new ArgumentException(" BillingAddres and ShippingAddress are required.");
-        return (request.BillingAddress, request.ShippingAddress);
 
+        if (request.BillingAddress is null || request.ShippingAddress is null)
+            throw new ArgumentException("BillingAddress and ShippingAddress are required.");
+
+        return (request.BillingAddress, request.ShippingAddress);
     }
 
     private static bool HasUserDefaultAddress(AppUser user)
@@ -320,7 +355,6 @@ public sealed class OrderService : IOrderService
             Country = user.DefaultAddressCountry!,
             Region = user.DefaultAddressRegion,
             Phone = user.DefaultAddressPhone
-
         };
     }
 
@@ -336,6 +370,7 @@ public sealed class OrderService : IOrderService
         user.DefaultAddressRegion = address.Region?.Trim();
         user.DefaultAddressPhone = address.Phone?.Trim();
     }
+
     private static OrderAddress MapAddress(OrderAddressDto dto)
     {
         return new OrderAddress
@@ -365,6 +400,7 @@ public sealed class OrderService : IOrderService
         return order.Status == OrderStatus.Pending
             && order.FulfillmentStatus < FulfillmentStatus.Shipped;
     }
+
     private static OrderAddressDto MapAddressDto(OrderAddress address)
     {
         return new OrderAddressDto
@@ -463,7 +499,7 @@ public sealed class OrderService : IOrderService
                 Id = i.Id,
                 ProductVariantId = i.ProductVariantId,
                 Quantity = i.Quantity,
-                RemainingReturnableQuantity = Math.Max( i.Quantity - alreadyRequestedByItem.GetValueOrDefault(i.Id, 0),0),
+                RemainingReturnableQuantity = Math.Max(i.Quantity - alreadyRequestedByItem.GetValueOrDefault(i.Id, 0), 0),
                 UnitPriceSnapshot = i.UnitPriceSnapshot,
                 LineTotalSnapshot = i.LineTotalSnapshot,
                 ProductNameSnapshot = i.ProductNameSnapshot,
