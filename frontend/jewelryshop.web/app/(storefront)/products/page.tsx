@@ -4,7 +4,7 @@ import { unstable_noStore as noStore } from "next/cache";
 
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductsScrollRestore } from "@/components/product/ProductsScrollRestore";
-import { getCollections, getProducts, type CollectionListItem } from "@/lib/api/products";
+import { getCollections, getProducts, type CollectionListItem } from "@/features/catalog/api";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 

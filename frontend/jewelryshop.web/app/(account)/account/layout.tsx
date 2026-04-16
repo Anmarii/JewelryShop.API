@@ -5,9 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { AccountSidebar } from "@/components/layout/AccountSidebar";
 import { AccountCustomerHeader } from "@/components/layout/AccountCustomerHeader";
-import { getMeProfile } from "@/lib/api/me";
+import { getMeProfile } from "@/features/account/api";
 import { ApiError } from "@/lib/api/client";
-import { getAuthChangedEventName } from "@/lib/api/auth";
+import { getAuthChangedEventName } from "@/features/auth/api";
 
 type AreaAuthRole = "anonymous" | "customer" | "admin";
 

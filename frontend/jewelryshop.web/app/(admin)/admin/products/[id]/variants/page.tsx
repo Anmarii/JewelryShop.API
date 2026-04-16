@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
-import { createProductVariant, ProductVariant } from "@/lib/api/products";
+import { createProductVariant, ProductVariant } from "@/features/catalog/api";
 
 export default function ProductVariantsPage() {
   const params = useParams<{ id: string }>();

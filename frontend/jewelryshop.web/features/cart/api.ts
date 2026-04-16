@@ -1,3 +1,5 @@
+import { BffApiError, bffFetch } from "@/lib/bff/fetch"; 
+
 import type {
   AddCartItemRequestDto,
   CartDto,
@@ -22,43 +24,21 @@ function emptyValidation(): ValidateCartResponseDto {
   };
 }
 
-export class CartApiError extends Error {
-  status: number;
-  payload?: unknown;
+export class CartApiError extends BffApiError {
 
   constructor(message: string, status: number, payload?: unknown) {
-    super(message);
+    super(message, status, payload);
     this.name = "CartApiError";
-    this.status = status;
-    this.payload = payload;
   }
 }
 
-async function cartFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (!headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const response = await fetch(path, {
+function cartFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return bffFetch<T>(path, {
     ...init,
-    headers,
-    credentials: "include",
-    cache: "no-store",
+    errorFactory: (message, status, payload) => new CartApiError(message, status, payload),
   });
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-    const message = payload?.message && payload.message.trim().length > 0 ? payload.message : "Błąd API";
-    throw new CartApiError(message, response.status, payload);
   }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return (await response.json()) as T;
-}
 
 export async function getCurrentCart(): Promise<CartDto> {
   try {
@@ -111,3 +91,12 @@ export function forgetCurrentCartCookie(): Promise<void> {
     method: "POST",
   });
 }
+export type {
+  AddCartItemRequestDto as AddCartItemRequest,
+  CartDto as Cart,
+  CartItemDto as CartItem,
+  CartValidationIssueDto as CartValidationIssue,
+  CartValidationItemResultDto as CartValidationItemResult,
+  UpdateCartItemQuantityRequestDto as UpdateCartItemQuantityRequest,
+  ValidateCartResponseDto as ValidateCartResponse,
+} from "@/features/cart/types";

@@ -11,7 +11,7 @@ import {
   updateAdminProduct,
   type ProductDetails,
   type UpdateProductRequest,
-} from "@/lib/api/products";
+} from "@/features/catalog/api";
 
 export default function AdminProductEditPage() {
   const params = useParams<{ id: string }>();

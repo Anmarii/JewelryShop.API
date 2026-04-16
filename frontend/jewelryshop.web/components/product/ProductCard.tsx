@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { Card } from "@/components/ui/card";
 import { formatMoney } from "@/lib/format/money";
-import type { ProductListItem } from "@/lib/api/products";
+import type { ProductListItem } from "@/features/catalog/api";
 
 const STORAGE_SCROLL_KEY = "products-scroll-y";
 const STORAGE_PRODUCT_KEY = "products-last-clicked";

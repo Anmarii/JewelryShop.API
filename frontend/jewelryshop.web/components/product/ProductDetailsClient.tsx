@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ProductDetails, ProductVariant } from "@/lib/api/products";
+import type { ProductDetails, ProductVariant } from "@/features/catalog/api";
 import { formatMoney } from "@/lib/format/money";
 
 import { VariantSelector } from "@/components/product/VariantSelector";

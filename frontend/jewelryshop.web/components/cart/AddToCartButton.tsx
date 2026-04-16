@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { getCurrentCart  } from "@/lib/api/carts";
+import { getCurrentCart  } from "@/features/cart/api";
 import { addToCart, isCartConflictError } from "@/lib/cart/cartActions";
 
 type Props = {

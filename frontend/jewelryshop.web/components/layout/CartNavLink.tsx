@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
-import { getCurrentCart, type Cart } from "@/lib/api/carts";
+import { getCurrentCart, type Cart } from "@/features/cart/api";
 import { CART_UPDATED_EVENT, type CartUpdatedDetail } from "@/lib/cart/events";
 import { formatMoney } from "@/lib/format/money";
 

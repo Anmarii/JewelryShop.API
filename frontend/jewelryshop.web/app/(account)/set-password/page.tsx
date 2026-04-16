@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { registerFromOrder } from "@/lib/api/auth";
+import { registerFromOrder } from "@/features/auth/api";
 
 export default function SetPasswordPage() {
   const router = useRouter();

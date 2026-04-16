@@ -1,5 +1,5 @@
 // lib/cart/cartActions.ts
-import { addItemToCurrent, type Cart } from "@/lib/api/carts";
+import { addItemToCurrent, type Cart } from "@/features/cart/api";
 import { emitCartUpdated } from "@/lib/cart/events";
 
 type CartConflictPayload = {

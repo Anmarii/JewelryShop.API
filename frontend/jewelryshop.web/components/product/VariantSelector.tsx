@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ProductVariant } from "@/lib/api/products";
+import type { ProductVariant } from "@/features/catalog/api";
 import { formatMoney } from "@/lib/format/money";
 
 type Props = {

@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { getCollections, getProducts } from "@/lib/api/products";
+import { getCollections, getProducts } from "@/features/catalog/api";
 
 type Props = {
   params: Promise<{ slug: string }>;

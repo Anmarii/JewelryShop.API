@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { getAdminCollections, type AdminCollectionListItemDto } from "@/lib/api/adminCollections";
+import { getAdminCollections, type AdminCollectionListItemDto } from "@/features/catalog/api";
 
 export default function AdminCollectionsPage() {
   const [items, setItems] = useState<AdminCollectionListItemDto[] | null>(null);

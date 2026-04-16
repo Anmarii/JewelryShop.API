@@ -9,8 +9,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getOrders } from "@/features/orders/api";
-import { logout } from "@/lib/api/auth";
-import { deleteMeAccount, getMeProfile, updateMeProfile, type MeProfileDto } from "@/lib/api/me";
+import { logout } from "@/features/auth/api";
+import { deleteMeAccount, getMeProfile, updateMeProfile, type MeProfileDto } from "@/features/account/api";
 
 type AccountForm = {
   email: string;

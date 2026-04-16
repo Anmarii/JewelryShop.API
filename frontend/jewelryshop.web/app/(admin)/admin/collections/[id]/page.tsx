@@ -10,7 +10,7 @@ import {
   updateAdminCollection,
   type CollectionDetailsDto,
   type UpdateCollectionPayload,
-} from "@/lib/api/adminCollections";
+} from "@/features/catalog/api";
 
 const emptyPayload: UpdateCollectionPayload = {
   name: "",

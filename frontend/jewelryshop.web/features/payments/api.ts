@@ -1,45 +1,55 @@
+import { BffApiError, bffFetch } from "@/lib/bff/fetch";
+
 export type PaymentProvider = "Stripe" | "PayPal";
+
+export type StartPaymentRequestDto = {
+  orderId: string;
+  provider: PaymentProvider;
+};
 
 export type StartPaymentResponseDto = {
   redirectUrl: string;
 };
 
-export class PaymentsApiError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
+export class PaymentsApiError extends BffApiError {
+  constructor(message: string, status: number, payload?: unknown) {
+    super(message, status, payload);
     this.name = "PaymentsApiError";
-    this.status = status;
   }
 }
 
-async function paymentsFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+type PaymentsFetchInit = RequestInit & {
+  errorFactory?: (message: string, status: number, payload?: unknown) => Error;
+};
 
-  const response = await fetch(path, {
+function paymentsFetch<T>(path: string, init: PaymentsFetchInit = {}): Promise<T> {
+  return bffFetch<T>(path, {
     ...init,
-    headers,
-    credentials: "include",
-    cache: "no-store",
+    errorFactory: (message, status, payload) =>
+      new PaymentsApiError(message, status, payload),
   });
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new PaymentsApiError(payload?.message || "Błąd API", response.status);
-  }
-
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
 }
 
-export function startPayment(orderId: string, provider: PaymentProvider = "Stripe") {
+export function startPayment(
+  orderId: string,
+  provider: PaymentProvider = "Stripe"
+): Promise<StartPaymentResponseDto> {
+  const trimmedOrderId = orderId.trim();
+
+  if (!trimmedOrderId) {
+    throw new PaymentsApiError("Brak orderId do rozpoczęcia płatności.", 400);
+  }
+
+  const payload: StartPaymentRequestDto = {
+    orderId: trimmedOrderId,
+    provider,
+  };
+
   return paymentsFetch<StartPaymentResponseDto>("/api/payments/start", {
     method: "POST",
     headers: {
-      "Content-Type": "application/json", 
+      "Content-Type": "application/json",
     },
-    body: JSON.stringify({ orderId, provider }),
+    body: JSON.stringify(payload),
   });
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { ProductCard } from "@/components/product/ProductCard";
-import { getProducts } from "@/lib/api/products";
+import { getProducts } from "@/features/catalog/api";
 
 type SearchParams = {
   page?: string;

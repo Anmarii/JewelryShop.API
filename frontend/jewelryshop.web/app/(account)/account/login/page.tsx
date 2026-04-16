@@ -6,7 +6,7 @@ import { FormEvent, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getAuthMe, login, type UserRole } from "@/lib/api/auth";
+import { getAuthMe, login, type UserRole } from "@/features/auth/api";
 
 function getDefaultHomeByRole(role: UserRole) {
   return role === "Admin" ? "/admin" : "/account";

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ApiError } from "@/lib/api/client";
-import { getMeProfile } from "@/lib/api/me";
+import { getMeProfile } from "@/features/account/api";
 
 export function AccountCustomerHeader() {
   const [customerNumber, setCustomerNumber] = useState<string | null>(null);

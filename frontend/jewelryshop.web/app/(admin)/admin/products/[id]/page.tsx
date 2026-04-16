@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { getAdminProductById, type ProductDetails } from "@/lib/api/products";
+import { getAdminProductById, type ProductDetails } from "@/features/catalog/api";
 
 export default function ProductDetailsAdminPage() {
   const params = useParams<{ id: string }>();

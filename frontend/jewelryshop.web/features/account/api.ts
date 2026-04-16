@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
-import type { OrderAddressDto } from "@/lib/api/auth";
+import type { OrderAddressDto } from "@/features/auth/api";
 
 export type MeProfileDto = {
   id: string;

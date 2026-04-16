@@ -1,3 +1,4 @@
+import { BffApiError, bffFetch } from "@/lib/bff/fetch";
 import type {
   CreateReturnRequestInputDto,
   InspectReturnLineDto,
@@ -8,34 +9,19 @@ import type {
   UpdateReturnStatusDto,
 } from "@/features/returns/types";
 
-export class ReturnsApiError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
+export class ReturnsApiError extends BffApiError {
+  
+    constructor(message: string, status: number, payload?: unknown) {
+    super(message, status, payload);
     this.name = "ReturnsApiError";
-    this.status = status;
   }
 }
 
-async function returnsFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-
-  const response = await fetch(path, {
+function returnsFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return bffFetch<T>(path,{
     ...init,
-    headers,
-    credentials: "include",
-    cache: "no-store",
+   errorFactory: (message, status, payload) => new ReturnsApiError(message, status, payload),
   });
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new ReturnsApiError(payload?.message || "Błąd API", response.status);
-  }
-
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
 }
 
 export async function getMyReturns(page = 1, pageSize = 20) {

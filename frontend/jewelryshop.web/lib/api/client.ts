@@ -10,7 +10,6 @@ export class ApiError extends Error {
   }
 }
 
-const baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").trim().replace(/\/$/, "");
 const appUrl = (
   process.env.INTERNAL_APP_URL ??
   process.env.APP_URL ??
@@ -21,25 +20,17 @@ const appUrl = (
   .replace(/\/$/, "");
 
 function resolveUrl(path: string) {
-  if (!path.startsWith("/")) {
-    throw new ApiError(`Nieprawidłowa ścieżka API: ${path}`, 500);
+ if (!path.startsWith("/api/")) {
+    throw new ApiError("Client-side API calls must use /api/* routes only.", 500);
   }
- if (path.startsWith("/api/")) {
-    if (typeof window !== "undefined") {
-      return path;
-    }
+ if (typeof window !== "undefined") {
+    return path;
+  }
 
     if (appUrl) {
-      return `${appUrl}${path}`;
-    }
-
-    if (baseUrl) {
-      return `${baseUrl}${path}`;
-    }
-
-    return `http://localhost:3000${path}`;
+    return `${appUrl}${path}`;
   }
-  return baseUrl ? `${baseUrl}${path}` : path;
+  return `http://localhost:3000${path}`;
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -57,7 +48,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-   let parsedPayload: unknown;
+    let parsedPayload: unknown;
     let message = errorText || "Błąd API";
 
     if (errorText) {

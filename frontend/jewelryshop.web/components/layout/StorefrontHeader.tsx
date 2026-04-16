@@ -8,10 +8,10 @@ import { Menu, User } from "lucide-react";
 import { CartNavLink } from "@/components/layout/CartNavLink";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { logout } from "@/lib/api/auth";
+import { logout } from "@/features/auth/api";
 import { ApiError } from "@/lib/api/client";
-import { getMeProfile } from "@/lib/api/me";
-import { getAuthChangedEventName } from "@/lib/api/auth";
+import { getMeProfile } from "@/features/account/api";
+import { getAuthChangedEventName } from "@/features/auth/api";
 
 const customerAccountLinks = [
   { href: "/account", label: "Panel klienta" },

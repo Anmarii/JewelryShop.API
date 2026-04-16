@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
-import { getProducts, ProductListItem } from "@/lib/api/products";
+import { getProducts, ProductListItem } from "@/features/catalog/api";
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<ProductListItem[]>([]);

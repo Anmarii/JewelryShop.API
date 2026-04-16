@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { BackToProductsLink } from "@/components/product/BackToProductsLink";
 import { ProductGallery } from "@/components/product/ProductGallery";
 import { ProductDetailsClient } from "@/components/product/ProductDetailsClient";
-import { getProductBySlug } from "@/lib/api/products";
+import { getProductBySlug } from "@/features/catalog/api";
 
 type Props = {
   params: Promise<{ slug: string }>;

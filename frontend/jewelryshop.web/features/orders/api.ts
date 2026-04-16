@@ -1,3 +1,5 @@
+import { BffApiError, bffFetch } from "@/lib/bff/fetch";
+
 import type {
   AdminOrderListItemDto,
   CheckoutOrderRequestDto,
@@ -8,34 +10,18 @@ import type {
   ShippingMethodDto,
 } from "@/features/orders/types";
 
-export class OrdersApiError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
+export class OrdersApiError extends BffApiError {
+  constructor(message: string, status: number, payload?: unknown) {
+    super(message, status, payload);
     this.name = "OrdersApiError";
-    this.status = status;
   }
 }
 
-async function ordersFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-
-  const response = await fetch(path, {
+function ordersFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return bffFetch<T>(path, {
     ...init,
-    headers,
-    credentials: "include",
-    cache: "no-store",
+    errorFactory: (message, status, payload) => new OrdersApiError(message, status, payload),
   });
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new OrdersApiError(payload?.message || "Błąd API", response.status);
-  }
-
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
 }
 
 export const getShippingMethods = () => ordersFetch<ShippingMethodDto[]>("/api/shipping-methods", { method: "GET" });
