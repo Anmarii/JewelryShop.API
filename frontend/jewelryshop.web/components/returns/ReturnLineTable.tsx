@@ -1,19 +1,11 @@
 import Image from "next/image";
 import { formatMoney } from "@/lib/format/money";
+import { resolveMediaUrl } from "@/lib/media/resolveMediaUrl";
 import type { ReturnRequestLineDto } from "@/features/returns/types.ts";
 
 type Props = {
   lines: ReturnRequestLineDto[];
 };
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
-
-function resolveImageUrl(url?: string | null) {
-  if (!url) return "/file.svg";
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  if (!API_BASE) return url;
-  return `${API_BASE.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
-}
 
 export function ReturnLineTable({ lines }: Props) {
   if (lines.length === 0) return <p className="text-sm text-zinc-500">Brak pozycji.</p>;
@@ -25,7 +17,7 @@ export function ReturnLineTable({ lines }: Props) {
           <div className="relative h-[88px] w-[88px] overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100">
             {line.mainImageUrl ? (
               <Image
-                src={resolveImageUrl(line.mainImageUrl)}
+                src={resolveMediaUrl(line.mainImageUrl) ?? "/file.svg"}
                 alt={line.productNameSnapshot || "Produkt"}
                 fill
                 unoptimized

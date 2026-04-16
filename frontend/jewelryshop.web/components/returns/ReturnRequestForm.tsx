@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { resolveMediaUrl } from "@/lib/media/resolveMediaUrl";
 import type { OrderItemDto } from "@/features/orders/types.ts";
 import { createReturnRequest } from "@/features/returns/api";
 import type { ReturnRequestDetailsDto } from "@/features/returns/types.ts";
@@ -19,16 +20,6 @@ type LineState = {
   reasonCode: string;
   note: string;
 };
-
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
-
-function resolveImageUrl(url?: string | null) {
-  if (!url) return null;
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  if (!API_BASE) return url;
-  return `${API_BASE.replace(/\/$/, "")}/${url.replace(/^\//, "")}`;
-}
 
 const reasonOptions = [
   { value: "NotAsDescribed", label: "Produkt niezgodny z opisem" },
@@ -209,7 +200,7 @@ export function ReturnRequestForm({ orderId, items }: Props) {
             reasonCode: "Other",
             note: "",
           };
-          const imageUrl = resolveImageUrl(item.mainImageUrl);
+          const imageUrl = resolveMediaUrl(item.mainImageUrl);
 
           return (
             <div
