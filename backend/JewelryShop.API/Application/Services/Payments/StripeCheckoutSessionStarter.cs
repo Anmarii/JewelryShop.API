@@ -53,28 +53,42 @@ public sealed class StripeCheckoutSessionStarter
             if (effectiveAvailable < item.Quantity)
                 throw new NotEnoughStockException(item.ProductVariantId, item.Quantity, effectiveAvailable, 0);
 
-            var reservedForThisOrder = order.StockReservations
-                .Where(r =>
-                    r.ProductVariantId == item.ProductVariantId &&
-                    r.Status == StockReservationStatus.Reserved &&
-                    r.ReservedUntil > now)
-                .Sum(r => r.Quantity);
+            var existingReservation = order.StockReservations
+                  .FirstOrDefault(r => r.ProductVariantId == item.ProductVariantId);
+
+            var reservedForThisOrder =
+                existingReservation is not null
+                && existingReservation.Status == StockReservationStatus.Reserved
+                && existingReservation.ReservedUntil > now
+                    ? existingReservation.Quantity
+                    : 0;
 
             var missingReservationQuantity = item.Quantity - reservedForThisOrder;
             if (missingReservationQuantity <= 0)
                 continue;
 
-            _db.OrderStockReservations.Add(new OrderStockReservation
+            if (existingReservation is not null)
             {
-                Id = Guid.NewGuid(),
-                OrderId = order.Id,
-                ProductVariantId = item.ProductVariantId,
-                Quantity = missingReservationQuantity,
-                Status = StockReservationStatus.Reserved,
-                ReservedUntil = now.AddMinutes(15),
-                UpdatedAt = now,
-                CreatedAt = now
-            });
+                existingReservation.Quantity = item.Quantity;
+                existingReservation.Status = StockReservationStatus.Reserved;
+                existingReservation.ReservedUntil = now.AddMinutes(15);
+                existingReservation.UpdatedAt = now;
+            }
+            else
+            {
+                _db.OrderStockReservations.Add(new OrderStockReservation
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = order.Id,
+                    ProductVariantId = item.ProductVariantId,
+                    Quantity = item.Quantity,
+                    Status = StockReservationStatus.Reserved,
+                    ReservedUntil = now.AddMinutes(15),
+                    UpdatedAt = now,
+                    CreatedAt = now
+                });
+            }
+
 
             hasReservationChanges = true;
         }

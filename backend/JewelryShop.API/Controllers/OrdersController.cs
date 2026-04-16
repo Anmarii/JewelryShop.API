@@ -128,6 +128,8 @@ public class OrdersController : ControllerBase
                 .OrderByDescending(o => o.CreatedAt)
                 .FirstOrDefaultAsync();
         }
+        var orderFromCurrentCart = order is not null;
+
         if (order is null && userId.HasValue)
         {
             order = await _db.Orders
@@ -143,10 +145,12 @@ public class OrdersController : ControllerBase
 
         return Ok(new CheckoutPrefillResponse
         {
-           PendingOrderId = order.Status == OrderStatus.Pending && order.PaymentStatus != PaymentStatus.Paid
+            PendingOrderId = orderFromCurrentCart
+             && order.Status == OrderStatus.Pending
+             && order.PaymentStatus != PaymentStatus.Paid
              ? order.Id
              : null,
-                CustomerEmail = order.CustomerEmail,
+            CustomerEmail = order.CustomerEmail,
             CustomerName = order.CustomerName,
             ShippingMethodCode = order.ShippingMethodCode ?? string.Empty,
             ShippingAddress = new OrderAddressDto
