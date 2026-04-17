@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { ShoppingBag } from "lucide-react";
 
 import { getCurrentCart, type Cart } from "@/features/cart/api";
 import { CART_UPDATED_EVENT, type CartUpdatedDetail } from "@/lib/cart/events";
@@ -96,6 +97,7 @@ export function CartNavLink({ showPreview = true }: Props) {
         href="/cart"
         className="relative inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"
       >
+      <ShoppingBag className="h-4 w-4"/>
         <span>Koszyk</span>
 
         <span className="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-border bg-gold px-2 text-xs font-semibold text-gold-foreground shadow-soft">

@@ -17,11 +17,19 @@ export type ValidateCartResponseDto = {
 export type CartItemDto = {
   productVariantId: string;
   productName?: string | null;
+  productSlug?: string | null;
+  mainImageUrl?: string | null;
+  quantity?: number;
+  unitPrice?: number;
+  lineTotal?: number;
+  unitPriceSnapshot?: number;
+  lineTotalSnapshot?: number;
 };
 
 export type CartDto = {
   items: CartItemDto[];
   total: number;
+  totalQuantity: number;
 };
 
 export type ShippingMethodDto = {

@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { registerFromOrder } from "@/features/auth/api";
+import { getPasswordStrengthError, isValidEmailFormat } from "@/lib/validation/auth";
 
 export default function SetPasswordPage() {
   const router = useRouter();
@@ -20,6 +22,8 @@ export default function SetPasswordPage() {
   const [confirmEmail, setConfirmEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +38,17 @@ export default function SetPasswordPage() {
 
     if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
       setError("Adresy e-mail nie są identyczne.");
+      return;
+    }
+
+    if (!isValidEmailFormat(email) || !isValidEmailFormat(confirmEmail)) {
+      setError("Podaj poprawny adres e-mail.");
+      return;
+    }
+
+    const passwordError = getPasswordStrengthError(password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -76,6 +91,7 @@ export default function SetPasswordPage() {
         <div>
           <label className="text-xs text-zinc-500">Email</label>
           <Input
+            type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
@@ -87,6 +103,7 @@ export default function SetPasswordPage() {
         <div>
           <label className="text-xs text-zinc-500">Powtórz email</label>
           <Input
+            type ="email"
             value={confirmEmail}
             onChange={(e) => setConfirmEmail(e.target.value)}
             autoComplete="email"
@@ -107,28 +124,38 @@ export default function SetPasswordPage() {
 
         <div>
           <label className="text-xs text-zinc-500">Nowe hasło</label>
-          <Input
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            type="password"
-            autoComplete="new-password"
-            className="mt-2"
-            required
-          />
+          <div className="relative mt-2">
+            <Input
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              className="pr-11"
+              required
+            />
+            <button type="button" onClick={() => setShowPassword((prev) => !prev)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-700" aria-label={showPassword ? "Ukryj hasło" : "Pokaż hasło"}>
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
 
         <div>
           <label className="text-xs text-zink-500">Powtórz hasło</label>
-          <Input
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            type="password"
-            autoComplete="new-password"
-            className="mt-2"
-            required
-          />
+          <div className="relative mt-2">
+            <Input
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              type={showConfirmPassword ? "text" : "password"}
+              autoComplete="new-password"
+              className="pr-11"
+              required
+            />
+            <button type="button" onClick={() => setShowConfirmPassword((prev) => !prev)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-700" aria-label={showConfirmPassword ? "Ukryj hasło" : "Pokaż hasło"}>
+              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
-
+        <p className="text-xs text-zinc-500">Hasło: min. 8 znaków, 1 wielka litera, 1 cyfra, 1 znak specjalny.</p>
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <Button type="submit" className="w-full" disabled={submitting}>

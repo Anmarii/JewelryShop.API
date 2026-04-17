@@ -13,37 +13,44 @@ export function CartPageClient() {
   const { cart, validation, isLoading, message, issuesByVariant, updateQuantity, removeItem, checkout } = useCart();
 
   return (
-    <section className="mx-auto w-full max-w-7xl space-y-6 px-6 py-10">
-      <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-4xl font-bold text-zinc-900">Twój koszyk</h1>
+   <section className="mx-auto w-full max-w-6xl space-y-8 px-6 py-12">
+      <div className="relative overflow-hidden rounded-3xl border border-border bg-amazon-hero shadow-soft">
+        <div className="pointer-events-none absolute inset-0 bg-leaf-pattern bg-repeat opacity-50 [background-size:240px_240px]" />
+        <div className="pointer-events-none absolute inset-0 bg-rain-sheen opacity-35 animate-rain-drift" />
+        <div className="relative flex flex-wrap items-center justify-between gap-3 p-6 sm:p-7">
+          <h1 className="text-3xl font-semibold text-foreground sm:text-4xl">Twój koszyk</h1>
           <Link href="/products" className="text-sm font-medium text-lime-700 hover:text-lime-800">
             + Dodaj więcej produktów
           </Link>
         </div>
-      </Card>
+      </div>
 
       {message && <CartAlert message={message} />}
 
       {isLoading ? (
-        <Card className="rounded-2xl border border-zinc-200 bg-white p-8 text-zinc-600">Ładowanie koszyka...</Card>
+        <Card className="rounded-3xl border border-border bg-card p-8 text-muted-foreground shadow-card">Ładowanie koszyka...</Card>
       ) : !cart || cart.isEmpty ? (
         <CartEmptyState />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
-          <div className="space-y-4">
-            {cart.items.map((item) => (
-              <CartItem
-                key={item.productVariantId}
-                item={item}
-                issues={issuesByVariant.get(item.productVariantId) ?? []}
-                onQuantityChange={updateQuantity}
-                onRemove={removeItem}
-              />
-            ))}
-          </div>
+        <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-card">
+          <div className="pointer-events-none absolute inset-0 bg-leaf-sheen opacity-60" />
+          <div className="relative p-6 sm:p-8">
+            <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+              <div className="space-y-4">
+                {cart.items.map((item) => (
+                  <CartItem
+                    key={item.productVariantId}
+                    item={item}
+                    issues={issuesByVariant.get(item.productVariantId) ?? []}
+                    onQuantityChange={updateQuantity}
+                    onRemove={removeItem}
+                  />
+                ))}
+              </div>
 
           <CartSummary cart={cart} validation={validation} onCheckout={checkout} />
+            </div>
+          </div>
         </div>
       )}
     </section>

@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getAuthMe, login, type UserRole } from "@/features/auth/api";
+import { isValidEmailFormat } from "@/lib/validation/auth";
 
 function getDefaultHomeByRole(role: UserRole) {
   return role === "Admin" ? "/admin" : "/account";
@@ -28,6 +30,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState(searchParams.get("email") ?? "");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +43,11 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
 
+    if (!isValidEmailFormat(email)){
+      setError("Podaj poprawny adres e-mail.");
+      setSubmitting(false);
+      return;
+    }
     try {
       const user = await login({ email: email.trim().toLowerCase(), password, rememberMe: true });
     
@@ -77,11 +85,16 @@ export default function LoginPage() {
       <form className="space-y-4 p-6 md:p-8" onSubmit={onSubmit}>
         <div>
           <label className="text-xs font-medium text-muted-foreground">Email</label>
-          <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
         </div>
         <div>
           <label className="text-xs font-medium text-muted-foreground">Hasło</label>
-          <Input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="••••••••" autoComplete="current-password" className="mt-2" required />
+          <div className="relative mt-2">
+            <Input value={password} onChange={(e) => setPassword(e.target.value)} type={showPassword ? "text" : "password"} placeholder="••••••••" autoComplete="current-password" className="pr-11" required />
+            <button type="button" onClick={() => setShowPassword((prev) => !prev)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-700" aria-label={showPassword ? "Ukryj hasło" : "Pokaż hasło"}>
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}

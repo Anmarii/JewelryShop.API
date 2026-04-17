@@ -84,11 +84,6 @@ public sealed class OrderService : IOrderService
             throw new CartNotFoundException(resolvedCart.Id);
 
         var existingPendingOrder = await FindExistingPendingOrderForCartAsync(cart.Id);
-        if (existingPendingOrder is not null)
-        {
-            await transaction.CommitAsync();
-            return await MapOrderDetailsAsync(existingPendingOrder.Id);
-        }
 
         if (cart.IsCheckedOut)
             throw new InvalidOperationException("Cart has already been checked out.");
@@ -157,7 +152,29 @@ public sealed class OrderService : IOrderService
             subtotal >= shippingMethod.FreeShippingThreshold.Value
                 ? 0m
                 : shippingMethod.Price;
+        if (existingPendingOrder is not null)
+        {
+            existingPendingOrder.UserId = userId;
+            existingPendingOrder.CustomerEmail = email;
+            existingPendingOrder.CustomerName = string.IsNullOrWhiteSpace(request.CustomerName)
+                ? null
+                : request.CustomerName.Trim();
+            existingPendingOrder.ShippingMethodCode = shippingMethod.Code;
+            existingPendingOrder.ShippingMethodName = shippingMethod.Name;
+            existingPendingOrder.ShippingCarrier = shippingMethod.Carrier;
+            existingPendingOrder.SubtotalAmount = subtotal;
+            existingPendingOrder.ShippingAmount = shippingAmount;
+            existingPendingOrder.TotalAmount = subtotal + shippingAmount;
+            existingPendingOrder.TotalQuantity = qty;
+            existingPendingOrder.BillingAddress = MapAddress(billingAddress);
+            existingPendingOrder.ShippingAddress = MapAddress(shippingAddress);
+            existingPendingOrder.UpdatedAt = now;
 
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return await MapOrderDetailsAsync(existingPendingOrder.Id);
+        }
         var order = new Order
         {
             Id = Guid.NewGuid(),

@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Card } from "@/components/ui/card";
+import { addItemToCurrent } from "@/features/cart/api";
 import { formatMoney } from "@/lib/format/money";
-import type { ProductListItem } from "@/features/catalog/api";
+import { getProductBySlug , type ProductListItem } from "@/features/catalog/api";
+import { emitCartUpdated } from "@/lib/cart/events";
 
 const STORAGE_SCROLL_KEY = "products-scroll-y";
 const STORAGE_PRODUCT_KEY = "products-last-clicked";
@@ -26,6 +29,8 @@ function getPriceLabel(p: ProductListItem) {
 export function ProductCard({ product }: { product: ProductListItem }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [adding, setAdding] = useState(false);
+  const [addMsg, setAddMsg] = useState<string | null>(null);
 
   const href = `/products/${encodeURIComponent(product.slug)}`;
   const anchorId = `product-${product.slug}`;
@@ -47,6 +52,34 @@ export function ProductCard({ product }: { product: ProductListItem }) {
     sessionStorage.setItem(STORAGE_PRODUCT_KEY, product.slug);
     sessionStorage.setItem(STORAGE_LIST_URL_KEY, currentUrl);
   };
+   const handleQuickAddToCart = async () => {
+    if (adding || !inStock) return;
+
+    setAdding(true);
+    setAddMsg(null);
+
+    try {
+      const details = await getProductBySlug(product.slug);
+      const firstAvailableVariant = details.variants.find((variant) => variant.quantity > 0);
+
+      if (!firstAvailableVariant) {
+        setAddMsg("Brak dostępnego wariantu.");
+        return;
+      }
+
+      const updatedCart = await addItemToCurrent({
+        productVariantId: firstAvailableVariant.id,
+        quantity: 1,
+      });
+      emitCartUpdated(updatedCart.totalQuantity);
+      setAddMsg("Dodano do koszyka.");
+    } catch {
+      setAddMsg("Nie udało się dodać produktu.");
+    } finally {
+      setAdding(false);
+    }
+  };
+    
 
   return (
     <Card
@@ -98,14 +131,26 @@ export function ProductCard({ product }: { product: ProductListItem }) {
             )}
           </div>
 
-          <Link
-            href={href}
-            onClick={handleNavigateToDetails}
-            className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground transition hover:border-accent hover:text-accent"
-          >
-            Zobacz
-          </Link>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => void handleQuickAddToCart()}
+              disabled={adding || !inStock}
+              className="inline-flex items-center rounded-full bg-lime-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-lime-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {adding ? "Dodaję..." : "Dodaj do koszyka"}
+            </button>
+
+            <Link
+              href={href}
+              onClick={handleNavigateToDetails}
+              className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground transition hover:border-accent hover:text-accent"
+            >
+              Zobacz
+            </Link>
+          </div>
         </div>
+        {addMsg && <p className="pt-1 text-xs text-muted-foreground">{addMsg}</p>}
       </div>
     </Card>
   );

@@ -66,6 +66,20 @@ public sealed class AccountAuthService : IAccountAuthService
                 order.UpdatedAt = now;
             }
 
+            if (!HasDefaultAddress(user))
+            {
+                var sourceOrder = unclaimedOrders
+                    .OrderByDescending(o => o.CreatedAt)
+                    .FirstOrDefault(o => HasAddressData(o.ShippingAddress))
+                    ?? unclaimedOrders
+                        .OrderByDescending(o => o.CreatedAt)
+                        .FirstOrDefault(o => HasAddressData(o.BillingAddress));
+
+                if (sourceOrder is not null)
+                {
+                    ApplyDefaultAddressFromOrder(user, sourceOrder.ShippingAddress, sourceOrder.BillingAddress);
+                }
+            }
             await _db.SaveChangesAsync(ct);
         }
 
@@ -162,8 +176,14 @@ public sealed class AccountAuthService : IAccountAuthService
         {
             order.UserId = user.Id;
             order.UpdatedAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync(ct);
         }
+        if (!HasDefaultAddress(user))
+        {
+            ApplyDefaultAddressFromOrder(user, order.ShippingAddress, order.BillingAddress);
+            user.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _db.SaveChangesAsync(ct);
 
         await tx.CommitAsync(ct);
 
@@ -247,5 +267,45 @@ public sealed class AccountAuthService : IAccountAuthService
             return AuthRoles.Admin;
 
         return AuthRoles.Customer;
+    }
+    private static bool HasDefaultAddress(AppUser user)
+    {
+        return !string.IsNullOrWhiteSpace(user.DefaultAddressFullName)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressLine1)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressPostalCode)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressCity)
+            && !string.IsNullOrWhiteSpace(user.DefaultAddressCountry);
+    }
+
+    private static bool HasAddressData(OrderAddress? address)
+    {
+        if (address is null) return false;
+
+        return !string.IsNullOrWhiteSpace(address.FullName)
+            && !string.IsNullOrWhiteSpace(address.Line1)
+            && !string.IsNullOrWhiteSpace(address.PostalCode)
+            && !string.IsNullOrWhiteSpace(address.City)
+            && !string.IsNullOrWhiteSpace(address.Country);
+    }
+
+    private static void ApplyDefaultAddressFromOrder(AppUser user, OrderAddress? shippingAddress, OrderAddress? billingAddress)
+    {
+        var source = HasAddressData(shippingAddress)
+            ? shippingAddress
+            : HasAddressData(billingAddress)
+                ? billingAddress
+                : null;
+
+        if (source is null) return;
+
+        user.DefaultAddressFullName = source.FullName?.Trim();
+        user.DefaultAddressCompany = source.Company?.Trim();
+        user.DefaultAddressLine1 = source.Line1?.Trim();
+        user.DefaultAddressLine2 = source.Line2?.Trim();
+        user.DefaultAddressPostalCode = source.PostalCode?.Trim();
+        user.DefaultAddressCity = source.City?.Trim();
+        user.DefaultAddressCountry = source.Country?.Trim();
+        user.DefaultAddressRegion = source.Region?.Trim();
+        user.DefaultAddressPhone = source.Phone?.Trim();
     }
 }

@@ -54,7 +54,10 @@ public sealed class StripeCheckoutSessionStarter
                 throw new NotEnoughStockException(item.ProductVariantId, item.Quantity, effectiveAvailable, 0);
 
             var existingReservation = order.StockReservations
-                  .FirstOrDefault(r => r.ProductVariantId == item.ProductVariantId);
+          .FirstOrDefault(r =>
+        r.ProductVariantId == item.ProductVariantId &&
+        r.Status == StockReservationStatus.Reserved &&
+        r.ReservedUntil > now);
 
             var reservedForThisOrder =
                 existingReservation is not null
@@ -131,6 +134,25 @@ public sealed class StripeCheckoutSessionStarter
             }
         }).ToList();
 
+        if (order.ShippingAmount > 0m)
+        {
+            lineItems.Add(new SessionLineItemOptions
+            {
+                Quantity = 1,
+                PriceData = new SessionLineItemPriceDataOptions
+                {
+                    Currency = currency,
+                    UnitAmount = (long)Math.Round(order.ShippingAmount * 100m),
+                    ProductData = new SessionLineItemPriceDataProductDataOptions
+                    {
+                        Name = string.IsNullOrWhiteSpace(order.ShippingMethodName)
+                            ? "Koszt dostawy"
+                            : $"Dostawa: {order.ShippingMethodName}",
+                        Description = order.ShippingCarrier
+                    }
+                }
+            });
+        } 
         var options = new SessionCreateOptions
         {
             Mode = "payment",
