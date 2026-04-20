@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { CheckCircle2, Circle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +32,17 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const passwordChecks = useMemo(
+    () => [
+      {label: " Minimum 8 znaków " , isMet: password.length >= 8},
+      {label: " Przynajmniej 1 wielka litera", isMet: /[A-Z]/.test(password)},
+      {label: " Przynajmniej 1 cyfra ", isMet: /\d/.test(password)},
+      {label: " Przynajmniej 1 znak specjalny ", isMet:/[^A-Za-z0-9]/.test(password)},
+
+    ],
+    [password],
+  );
 
   const loginHref = useMemo(() => {
     const qs = new URLSearchParams();
@@ -109,11 +121,11 @@ export default function RegisterPage() {
         </div>
         <div>
           <label className="text-xs font-medium text-muted-foreground">Email</label>
-          <Input type="email" value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
         </div>
         <div>
           <label className="text-xs font-medium text-muted-foreground">Powtórz email</label>
-          <Input value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
+          <Input type="email" value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" className="mt-2" required />
         </div>
         <div>
           <label className="text-xs font-medium text-muted-foreground">Hasło</label>
@@ -133,7 +145,17 @@ export default function RegisterPage() {
             </button>
           </div>
         </div>
-        <p className="text-xs text-zinc-500">Hasło: min. 8 znaków, 1 wielka litera, 1 cyfra, 1 znak specjalny.</p>
+        <div className="space-y-1 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+          <p className="text-xs font-medium text-zinc-600">Wymagania hasła</p>
+          <ul className="space-y-1 text-xs">
+            {passwordChecks.map((check) => (
+              <li key={check.label} className={`flex items-center gap-2 ${check.isMet ? "text-emerald-700" : "text-zinc-500"}`}>
+                {check.isMet ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
+                <span>{check.label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 
