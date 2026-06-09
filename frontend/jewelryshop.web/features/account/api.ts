@@ -1,6 +1,19 @@
-import { apiFetch } from "@/lib/api/client";
+import { BffApiError, bffFetch } from "@/lib/bff/fetch";
 import type { OrderAddressDto } from "@/features/auth/api";
 
+export class AccountApiError extends BffApiError {
+  constructor(message: string, status: number, payload?: unknown) {
+    super(message, status, payload);
+    this.name = "AccountApiError";
+  }
+}
+
+function accountFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return bffFetch<T>(path, {
+    ...init,
+    errorFactory: (message, status, payload) => new AccountApiError(message, status, payload),
+  });
+}
 export type MeProfileDto = {
   id: string;
   email: string;
@@ -12,7 +25,7 @@ export type MeProfileDto = {
 };
 
 export async function getMeProfile() {
-  return apiFetch<MeProfileDto>("/api/me", { method: "GET" });
+  return accountFetch<MeProfileDto>("/api/me", { method: "GET" });
 }
 
 export type UpdateMeProfileRequest = {
@@ -23,14 +36,14 @@ export type UpdateMeProfileRequest = {
 };
 
 export async function updateMeProfile(request: UpdateMeProfileRequest) {
-  return apiFetch<MeProfileDto>("/api/me/profile", {
+  return accountFetch<MeProfileDto>("/api/me/profile", {
     method: "PUT",
     body: JSON.stringify(request),
   });
 }
 
 export async function deleteMeAccount() {
-  return apiFetch<void>("/api/me", {
+  return accountFetch<void>("/api/me", {
     method: "DELETE",
   });
 }

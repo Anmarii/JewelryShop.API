@@ -24,6 +24,29 @@ function ensureBffPath(path: string): string {
   return path;
 }
 
+function getServerAppUrl(): string {
+  const appUrl = (
+    process.env.INTERNAL_APP_URL ??
+    process.env.APP_URL ??
+    process.env.NEXT_PUBLIC_APP_URL ??
+    ""
+  )
+    .trim()
+    .replace(/\/$/, "");
+
+  return appUrl || "http://localhost:3000";
+}
+
+function resolveBffUrl(path: string): string {
+  const bffPath = ensureBffPath(path);
+
+  if (typeof window !== "undefined") {
+    return bffPath;
+  }
+
+  return `${getServerAppUrl()}${bffPath}`;
+}
+ 
 function extractMessage(payload: unknown, fallback: string): string {
   if (typeof payload === "object" && payload !== null && "message" in payload) {
     const value = (payload as { message?: unknown }).message;
@@ -69,7 +92,7 @@ async function readSuccessPayload<T>(response: Response): Promise<T> {
 }
 
 export async function bffFetch<T>(path: string, init: BffFetchInit = {}): Promise<T> {
-  const url = ensureBffPath(path);
+  const url = resolveBffUrl(path);
   const { errorFactory, headers: initHeaders, ...rest } = init;
 
   const headers = new Headers(initHeaders);

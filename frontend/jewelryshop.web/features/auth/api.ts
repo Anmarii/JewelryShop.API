@@ -1,4 +1,4 @@
-
+import { BffApiError, bffFetch } from "@/lib/bff/fetch";
 export type UserRole = "Customer" | "Admin";
 
 export type LoginRequest = {
@@ -41,6 +41,12 @@ export type AuthUserDto = {
   defaultAddress?: OrderAddressDto | null;
 };
 
+export class AuthApiError extends BffApiError {
+  constructor(message: string, status: number, payload?: unknown) {
+    super(message, status, payload);
+    this.name = "AuthApiError";
+  }
+}
 const AUTH_CHANGED_EVENT = "auth-state-changed";
 
 function emitAuthChanged() {
@@ -52,29 +58,15 @@ export function getAuthChangedEventName() {
   return AUTH_CHANGED_EVENT;
 }
 
-async function authFetch<T>(path: string, init: RequestInit): Promise<T> {
-  const response = await fetch(path, {
+function authFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return bffFetch<T>(path, {
     ...init,
-    credentials: "include",
-    cache: "no-store",
+   errorFactory: (message, status, payload)=> new AuthApiError(message, status, payload),
   });
-
-  const payload = (await response.json().catch(() => null)) as T | { message?: string } | null;
-
-  if (!response.ok) {
-    const message = payload && typeof payload === "object" && "message" in payload
-      ? (payload.message ?? "Błąd autoryzacji")
-      : "Błąd autoryzacji";
-    throw new Error(typeof message === "string" ? message : "Błąd autoryzacji");
-  }
-
-  return payload as T;
 }
-
 export async function login(request: LoginRequest) {
-const user = await authFetch<AuthUserDto>("/api/auth/login", {
+ const user = await authFetch<AuthUserDto>("/api/auth/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
   emitAuthChanged();
@@ -84,7 +76,6 @@ const user = await authFetch<AuthUserDto>("/api/auth/login", {
 export async function register(request: RegisterRequest) {
   const user = await authFetch<AuthUserDto>("/api/auth/register", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
   emitAuthChanged();
@@ -94,7 +85,6 @@ export async function register(request: RegisterRequest) {
 export async function registerFromOrder(request: RegisterFromOrderRequest) {
   const user = await authFetch<AuthUserDto>("/api/auth/register-from-order", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
   emitAuthChanged();
@@ -109,22 +99,14 @@ export async function logout() {
 }
 
 export async function getAuthMe() {
-  const response = await fetch("/api/auth/me", {
-    method: "GET",
-    credentials: "include",
-    cache: "no-store"
-  });
-  
-if (response.status === 401) return null;
+ try {
+    return await authFetch<AuthUserDto>("/api/auth/me", { method: "GET" });
+  } catch (error: unknown) {
+    if (error instanceof AuthApiError && error.status === 401) {
+      return null;
+    }
 
-  const payload = (await response.json().catch(() => null)) as AuthUserDto | { message?: string } | null;
-
-  if (!response.ok) {
-    const message = payload && typeof payload === "object" && "message" in payload
-      ? (payload.message ?? "Nie udało się pobrać danych użytkownika")
-      : "Nie udało się pobrać danych użytkownika";
-    throw new Error(typeof message === "string" ? message : "Nie udało się pobrać danych użytkownika");
+    throw error;
+    
   }
-
-  return payload as AuthUserDto;
 }

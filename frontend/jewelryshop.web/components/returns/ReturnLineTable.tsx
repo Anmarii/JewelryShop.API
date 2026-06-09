@@ -34,6 +34,7 @@ export function ReturnLineTable({ lines }: Props) {
             <p className="text-xs text-zinc-500">SKU: {line.skuSnapshot || "-"}</p>
             <p className="mt-1">Ilość: {line.quantityRequested}</p>
             <p className="text-xs text-zinc-500">Powód: {line.reasonCode}</p>
+            {line.customerNote && <p className="mt-1 text-xs text-zinc-500">Wiadomość klienta: {line.customerNote}</p>}
             {line.inspectionNote && <p className="mt-1 text-xs text-zinc-500">Inspekcja: {line.inspectionNote}</p>}
           </div>
 

@@ -225,28 +225,21 @@ public class ReturnService : IReturnService
     {
         if (!Enum.TryParse<ReturnStatus>(request.Status, true, out var status))
             throw new ReturnValidationException("Invalid return status.");
+        var entity = await _db.ReturnRequests
+            .FirstOrDefaultAsync(r => r.Id == returnId)
+            ?? throw new ReturnNotFoundException(returnId);
 
+        if (!IsAllowedTransition(entity.Status, status))
+            throw new ReturnValidationException($"Transition from '{entity.Status}' to '{status}' is not allowed.");
         var now = DateTime.UtcNow;
-        var updateAffectedRows = await _db.ReturnRequests
-            .Where(r => r.Id == returnId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(r => r.Status, status)
-                .SetProperty(r => r.UpdatedAt, now)
-                .SetProperty(r => r.ApprovedAt,
-                    r => status == ReturnStatus.Approved
-                        ? (r.ApprovedAt ?? now)
-                        : r.ApprovedAt)
-                .SetProperty(r => r.ReceivedAt,
-                    r => status == ReturnStatus.Received
-                        ? (r.ReceivedAt ?? now)
-                        : r.ReceivedAt)
-                .SetProperty(r => r.ClosedAt,
-                    r => (status == ReturnStatus.Completed || status == ReturnStatus.Rejected || status == ReturnStatus.Cancelled)
-                        ? (r.ClosedAt ?? now)
-                        : r.ClosedAt));
-
-        if (updateAffectedRows == 0)
-            throw new ReturnNotFoundException(returnId);
+        entity.Status = status;
+        entity.UpdatedAt = now;
+        if (status == ReturnStatus.Approved)
+            entity.ApprovedAt ??= now;
+        if (status == ReturnStatus.Received)
+            entity.ReceivedAt ??= now;
+        if (status is ReturnStatus.Completed or ReturnStatus.Rejected or ReturnStatus.Cancelled)
+            entity.ClosedAt ??= now;
 
         _db.ReturnRequestEvents.Add(new ReturnRequestEvent
         {
@@ -256,8 +249,11 @@ public class ReturnService : IReturnService
             {
                 ReturnStatus.Approved => ReturnEventType.Approved,
                 ReturnStatus.Rejected => ReturnEventType.Rejected,
+                ReturnStatus.InTransit => ReturnEventType.LabelGenerated,
                 ReturnStatus.Received => ReturnEventType.PackageReceived,
+                ReturnStatus.Inspected => ReturnEventType.InspectionPassed,
                 ReturnStatus.Completed => ReturnEventType.Closed,
+                ReturnStatus.Cancelled => ReturnEventType.Closed,
                 _ => ReturnEventType.Created,
             },
             Message = request.Comment?.Trim() ?? $"Status changed to {status}.",
@@ -343,8 +339,8 @@ public class ReturnService : IReturnService
         if (entity.Status is ReturnStatus.Cancelled or ReturnStatus.Rejected or ReturnStatus.Completed)
             throw new ReturnValidationException("Refund cannot be triggered for cancelled, rejected or completed returns.");
 
-        if (entity.Status is ReturnStatus.Requested or ReturnStatus.Approved or ReturnStatus.InTransit)
-            throw new ReturnValidationException("Refund can be triggered only after receiving the return package.");
+        if (entity.Status != ReturnStatus.Inspected)
+            throw new ReturnValidationException("Refund can be triggered only after inspection is completed.");
 
         var order = await _db.Orders
             .AsNoTracking()
@@ -564,5 +560,24 @@ public class ReturnService : IReturnService
     private async Task<ReturnRequestDetailsDto> GetRequiredDetails(Guid returnId)
     {
         return await ProjectDetails(_db.ReturnRequests.AsNoTracking().Where(r => r.Id == returnId)).FirstAsync();
+    }
+
+    private static bool IsAllowedTransition(ReturnStatus current, ReturnStatus next)
+    {
+        if (current == next)
+            return true;
+
+        return current switch
+        {
+            ReturnStatus.Requested => next is ReturnStatus.Approved or ReturnStatus.Rejected or ReturnStatus.Cancelled,
+            ReturnStatus.Approved => next is ReturnStatus.InTransit or ReturnStatus.Rejected or ReturnStatus.Cancelled,
+            ReturnStatus.InTransit => next is ReturnStatus.Received or ReturnStatus.Cancelled,
+            ReturnStatus.Received => next is ReturnStatus.Inspected or ReturnStatus.Cancelled,
+            ReturnStatus.Inspected => next is ReturnStatus.Completed or ReturnStatus.Cancelled,
+            ReturnStatus.Completed => false,
+            ReturnStatus.Rejected => false,
+            ReturnStatus.Cancelled => false,
+            _ => false,
+        };
     }
 }

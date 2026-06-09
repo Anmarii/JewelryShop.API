@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { formatMoney } from "@/lib/format/money";
 import { ReturnLineTable } from "@/components/returns/ReturnLineTable";
+import { ReturnTimeline } from "@/components/returns/ReturnTimeline";
 import {
   getAdminReturnById,
+  inspectAdminReturnLine,
   refundAdminReturn,
   updateAdminReturnStatus
 } from "@/features/returns/api";
@@ -40,6 +42,14 @@ export default function AdminReturnDetailsPage() {
   }, [returnId]);
 
   const lines = useMemo(() => data?.lines ?? [], [data?.lines]);
+  const status = data?.status;
+  const refundStatus = data?.refundStatus;
+  const canApprove = status === "Requested";
+  const canReject = status === "Requested" || status === "Approved";
+  const canMarkInTransit = status === "Approved";
+  const canMarkReceived = status === "InTransit";
+  const canInspect = status === "Received";
+  const canRefund = status === "Inspected" && (refundStatus === "None" || refundStatus === "Failed");
 
   async function setStatus(status: UpdateReturnStatusDto["status"], comment?: string) {
     if (!returnId) return;
@@ -115,13 +125,19 @@ export default function AdminReturnDetailsPage() {
         <p>Szacowana kwota: {formatMoney(data.estimatedRefundAmount)}</p>
         <p>Finalna kwota: {data.finalRefundAmount != null ? formatMoney(data.finalRefundAmount) : "-"}</p>
         <p>Ilość artykułów: {data.totalItemsQuantity}</p>
+        <p>Powód zgłoszenia: {data.reason || "-"}</p>
+        <p>Wiadomość klienta: {data.customerComment?.trim() || "-"}</p>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button disabled={busyAction} onClick={() => setStatus("Approved")}>Akceptuj zgłoszenie</Button>
-          <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("InTransit")}>Potwierdź nadanie zwrotu</Button>
-          <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("Received")}>Potwierdź odbiór paczki</Button>
-          <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("Inspected")}>Oznacz jako zinspekowane</Button>
-          <Button disabled={busyAction} variant="outline" onClick={doRefund}>Zatwierdź i zwróć płatność</Button>
+           {canApprove && <Button disabled={busyAction} onClick={() => setStatus("Approved")}>Akceptuj zgłoszenie</Button>}
+          {canReject && <Button disabled={busyAction} variant="destructive" onClick={() => setStatus("Rejected")}>Odrzuć zwrot</Button>}
+          {canMarkInTransit && <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("InTransit")}>Potwierdź nadanie zwrotu</Button>}
+          {canMarkReceived && <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("Received")}>Potwierdź odbiór paczki</Button>}
+          {canInspect && <Button disabled={busyAction} variant="secondary" onClick={() => setStatus("Inspected")}>Oznacz jako zinspekowane</Button>}
+          {canRefund && <Button disabled={busyAction} variant="outline" onClick={doRefund}>Zatwierdź i zwróć płatność</Button>}
+          {(status === "Requested" || status === "Approved" || status === "InTransit" || status === "Received" || status === "Inspected") && (
+            <Button disabled={busyAction} variant="outline" onClick={() => setStatus("Cancelled")}>Anuluj zwrot</Button>
+          )}
         </div>
       </Card>
 
@@ -140,7 +156,10 @@ export default function AdminReturnDetailsPage() {
           ))}
         </div>
       </Card>
-
+      <Card>
+        <h2 className="mb-3 text-xl font-bold">Historia zwrotu</h2>
+        <ReturnTimeline events={data.events} />
+      </Card>
       {msg && (
         <Card className={msgKind === "error" ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}>
           {msg}

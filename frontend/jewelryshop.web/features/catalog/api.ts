@@ -1,4 +1,19 @@
-import { apiFetch } from "@/lib/api/client";
+import { BffApiError, bffFetch } from "@/lib/bff/fetch";
+
+
+export class CatalogApiError extends BffApiError {
+  constructor(message: string, status: number, payload?: unknown) {
+    super(message, status, payload);
+    this.name = "CatalogApiError";
+  }
+}
+
+function catalogFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return bffFetch<T>(path, {
+    ...init,
+    errorFactory: (message, status, payload) => new CatalogApiError(message, status, payload),
+  });
+}
 
 export type ProductListItem = {
   id: string;
@@ -128,19 +143,19 @@ export async function getProducts(page = 1, pageSize = 12, collection?: string) 
   const qs = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (collection) qs.set("collection", collection);
 
-  return apiFetch<PagedResponse<ProductListItem>>(`/api/products?${qs.toString()}`);
+  return catalogFetch<PagedResponse<ProductListItem>>(`/api/products?${qs.toString()}`);
 }
 
 export async function getCollections() {
-  return apiFetch<CollectionListItem[]>("/api/products/collections");
+  return catalogFetch<CollectionListItem[]>("/api/products/collections");
 }
 
 export async function getProductBySlug(slug: string) {
-  return apiFetch<ProductDetails>(`/api/products/${slug}`);
+  return catalogFetch<ProductDetails>(`/api/products/${slug}`);
 }
 
 export async function getAdminProductById(id: string) {
-  return apiFetch<ProductDetails>(`/api/admin/products/${id}`);
+  return catalogFetch<ProductDetails>(`/api/admin/products/${id}`);
 }
 
 export type UpdateProductRequest = {
@@ -151,21 +166,21 @@ export type UpdateProductRequest = {
 };
 
 export async function updateAdminProduct(id: string, payload: UpdateProductRequest) {
-  return apiFetch<ProductDetails>(`/api/admin/products/${id}`, {
+  return catalogFetch<ProductDetails>(`/api/admin/products/${id}`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
 }
 
 export async function createProduct(payload: CreateProductRequest) {
-  return apiFetch<CreateProductResponse>("/api/products", {
+  return catalogFetch<CreateProductResponse>("/api/products", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function createProductVariant(productId: string, payload: CreateProductVariantRequest) {
-  return apiFetch<ProductVariant>(`/api/products/${productId}/variants`, {
+  return catalogFetch<ProductVariant>(`/api/products/${productId}/variants`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -175,15 +190,15 @@ export async function getAdminCollections(page = 1, pageSize = 20, search?: stri
   if (search) qs.set("search", search);
   if (isActive !== undefined) qs.set("isActive", String(isActive));
 
-  return apiFetch<PagedResponse<AdminCollectionListItemDto>>(`/api/admin/collections?${qs.toString()}`);
+  return catalogFetch<PagedResponse<AdminCollectionListItemDto>>(`/api/admin/collections?${qs.toString()}`);
 }
 
 export async function getAdminCollectionById(id: string) {
-  return apiFetch<CollectionDetailsDto>(`/api/admin/collections/${id}`);
+  return catalogFetch<CollectionDetailsDto>(`/api/admin/collections/${id}`);
 }
 
 export async function updateAdminCollection(id: string, payload: UpdateCollectionPayload) {
-  return apiFetch<CollectionDetailsDto>(`/api/admin/collections/${id}`, {
+  return catalogFetch<CollectionDetailsDto>(`/api/admin/collections/${id}`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
