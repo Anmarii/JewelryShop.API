@@ -12,16 +12,19 @@ import { logout } from "@/features/auth/api";
 import { ApiError } from "@/lib/api/client";
 import { getMeProfile } from "@/features/account/api";
 import { getAuthChangedEventName } from "@/features/auth/api";
+import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
-const customerAccountLinks = [
-  { href: "/account", label: "Panel klienta" },
-  { href: "/account/orders", label: "Moje zamówienia" },
-  { href: "/account/returns", label: "Moje zwroty" },
-  { href: "/account/messages", label: "Wiadomości" },
-  { href: "/account/points", label: "Moje punkty" },
-];
 
 export function StorefrontHeader() {
+  const { t } = useI18n();
+  const customerAccountLinks = [
+    { href: "/account", label: t.nav.customerPanel },
+    { href: "/account/orders", label: t.nav.orders },
+    { href: "/account/returns", label: t.nav.returns },
+    { href: "/account/messages", label: t.nav.messages },
+    { href: "/account/points", label: t.nav.points },
+  ];
   const [open, setOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [authRole, setAuthRole] = React.useState<"Admin" | "Customer" | null>(null);
@@ -76,7 +79,7 @@ export function StorefrontHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-border/80 bg-white/95 backdrop-blur-xl">
       <div className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-700 px-6 py-2 text-center text-xs font-medium text-white">
-        Limitowane akcje co 48h • Darmowa dostawa od 299 zł • Zwrot do 30 dni
+        {t.nav.promo}
       </div>
 
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-4">
@@ -85,19 +88,20 @@ export function StorefrontHeader() {
             CJ
           </span>
           <div>
-            <p className="text-lg font-semibold tracking-tight text-foreground">ChokaJewelry</p>
-            <p className="text-xs text-muted-foreground">flash sale boutique</p>
+            <p className="text-lg font-semibold tracking-tight text-foreground">Choka</p>
+            <p className="text-xs text-muted-foreground">{t.nav.tagline}</p>
           </div>
         </Link>
 
         <nav className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
-          <Link href="/products?collection=nowosci" className="transition hover:text-foreground">Nowości</Link>
-          <Link href="/collections/ocean" className="transition hover:text-foreground">Kolekcje</Link>
+          <Link href="/products?collection=nowosci" className="transition hover:text-foreground">{t.nav.new}</Link>
+          <Link href="/collections/ocean" className="transition hover:text-foreground">{t.nav.collections}</Link>
           <CartNavLink />
+          <LanguageSwitcher/>
 
           <div className="group relative">
             <Link href={accountHref} className="inline-flex items-center gap-1.5 transition hover:text-foreground">
-              <User className="h-4 w-4" /> Konto
+              <User className="h-4 w-4" /> {t.common.account}
             </Link>
 
             <div className="invisible absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-zinc-200 bg-white p-2 opacity-0 shadow-lg transition-all group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
@@ -121,12 +125,12 @@ export function StorefrontHeader() {
                     disabled={loggingOut}
                     className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-lime-700 transition hover:bg-lime-50 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {loggingOut ? "Wylogowywanie..." : "Wyloguj"}
+                    {loggingOut ? t.common.loggingOut : t.common.logout}
                   </button>
                 </>
               ) : (
                 <Link href="/account/login" className="block rounded-lg bg-lime-600 px-3 py-2 text-center text-sm font-medium text-white transition hover:bg-lime-700">
-                  Zaloguj się
+                  {t.common.login}
                 </Link>
               )}
             </div>
@@ -136,14 +140,14 @@ export function StorefrontHeader() {
         <div className="flex items-center gap-3">
           <div className="hidden items-center gap-3 md:flex">
             <Link href="/account/login" className="text-sm text-muted-foreground transition hover:text-foreground">
-              Zaloguj się
+              {t.common.login}
             </Link>
           </div>
 
           <div className="md:hidden">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="Otwórz menu" className="rounded-full border-border/80">
+                <Button variant="outline" size="icon" aria-label= {t.nav.openMenu} className="rounded-full border-border/80">
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
@@ -157,15 +161,16 @@ export function StorefrontHeader() {
                 </SheetHeader>
 
                 <nav className="mt-6 flex flex-col gap-2 text-sm">
-                  <Link href="/products?collection=nowosci" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Nowości</Link>
-                  <Link href="/collections/ocean" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">Kolekcje</Link>
+                  <Link href="/products?collection=nowosci" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">{t.nav.new}</Link>
+                  <Link href="/collections/ocean" onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted">{t.nav.collections}</Link>
                   <div onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><CartNavLink showPreview={false} /></div>
-                  <Link href={accountHref} onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><span className="inline-flex items-center gap-1.5"><User className="h-4 w-4" /> Konto</span></Link>
+                   <div className="px-3 py-2"><LanguageSwitcher /></div>
+                  <Link href={accountHref} onClick={close} className="rounded-xl px-3 py-2 hover:bg-muted"><span className="inline-flex items-center gap-1.5"><User className="h-4 w-4" /> {t.common.account}</span></Link>
 
                   <div className="my-2 h-px bg-border" />
 
                   <Link href="/account/login" onClick={close} className="rounded-xl px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground">
-                    Zaloguj się
+                    {t.common.login}
                   </Link>
 
                 </nav>

@@ -6,12 +6,14 @@ import { formatMoney } from "@/lib/format/money";
 
 import { VariantSelector } from "@/components/product/VariantSelector";
 import { AddToCartButton } from "@/components/cart/AddToCartButton";
+import { useI18n } from "@/lib/i18n/I18nProvider"; 
 
 type Props = {
   product: ProductDetails;
 };
 
 export function ProductDetailsClient({ product }: Props) {
+  const { t } = useI18n();
   const variants = useMemo(() => product.variants ?? [], [product.variants]);
 
   const defaultVariant = useMemo<ProductVariant | undefined>(() => variants[0], [variants]);
@@ -47,7 +49,7 @@ export function ProductDetailsClient({ product }: Props) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
               <span className="h-2 w-2 rounded-full bg-accent" />
-              Rainforest craft
+              {t.product.craft}
             </span>
 
             {selectedVariant?.sku && (
@@ -71,12 +73,12 @@ export function ProductDetailsClient({ product }: Props) {
               {isInStock ? (
                 <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs text-foreground backdrop-blur">
                   <span className="h-2 w-2 rounded-full bg-accent" />
-                  {availableQty} dostępnych
+                  {availableQty} {t.product.inStock}
                 </div>
               ) : (
                 <div className="inline-flex items-center gap-2 rounded-full border border-destructive/30 bg-destructive/10 px-3 py-1 text-xs text-foreground backdrop-blur">
                   <span className="h-2 w-2 rounded-full bg-destructive" />
-                  Brak na stanie
+                  {t.product.outOfStock}
                 </div>
               )}
             </div>
@@ -90,11 +92,11 @@ export function ProductDetailsClient({ product }: Props) {
 
         <div className="relative space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-medium text-foreground">Warianty</h2>
+            <h2 className="text-lg font-medium text-foreground">{t.product.variants}</h2>
 
             {selectedVariant && (
               <span className="text-xs text-muted-foreground">
-                Wybrano:{" "}
+                {t.product.selected}:{" "}
                 <span className="font-medium text-foreground">
                   {[
                     selectedVariant.size,
@@ -115,7 +117,7 @@ export function ProductDetailsClient({ product }: Props) {
           />
 
           <div className="text-xs text-muted-foreground">
-            Tip: jeśli wariant jest niedostępny, wybierz inny rozmiar/kolor — ceny mogą się różnić.
+            {t.product.tip}
           </div>
         </div>
       </div>
@@ -127,7 +129,7 @@ export function ProductDetailsClient({ product }: Props) {
 
         <div className="relative space-y-3">
           <div className="text-sm text-muted-foreground">
-            Dodaj do koszyka i przejdź do finalizacji.
+            {t.product.addHint}
           </div>
 
           <AddToCartButton
@@ -137,7 +139,7 @@ export function ProductDetailsClient({ product }: Props) {
 
           {!selectedVariant && (
             <div className="text-xs text-muted-foreground">
-              Wybierz wariant, aby dodać produkt do koszyka.
+              {t.product.chooseVariantHint}
             </div>
           )}
         </div>

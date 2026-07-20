@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { use, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { addItemToCurrent } from "@/features/cart/api";
 import { formatMoney } from "@/lib/format/money";
 import { getProductBySlug , type ProductListItem } from "@/features/catalog/api";
 import { emitCartUpdated } from "@/lib/cart/events";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const STORAGE_SCROLL_KEY = "products-scroll-y";
 const STORAGE_PRODUCT_KEY = "products-last-clicked";
@@ -26,7 +27,9 @@ function getPriceLabel(p: ProductListItem) {
   return "—";
 }
 
-export function ProductCard({ product }: { product: ProductListItem }) {
+export function ProductCard({ product }: { product: ProductListItem })
+ {
+  const {t} = useI18n();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [adding, setAdding] = useState(false);
@@ -63,7 +66,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
       const firstAvailableVariant = details.variants.find((variant) => variant.quantity > 0);
 
       if (!firstAvailableVariant) {
-        setAddMsg("Brak dostępnego wariantu.");
+        setAddMsg(t.product.noVariant);
         return;
       }
 
@@ -72,9 +75,9 @@ export function ProductCard({ product }: { product: ProductListItem }) {
         quantity: 1,
       });
       emitCartUpdated(updatedCart.totalQuantity);
-      setAddMsg("Dodano do koszyka.");
+      setAddMsg(t.product.added);
     } catch {
-      setAddMsg("Nie udało się dodać produktu.");
+      setAddMsg(t.product.addError);
     } finally {
       setAdding(false);
     }
@@ -99,17 +102,17 @@ export function ProductCard({ product }: { product: ProductListItem }) {
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-              Brak zdjęcia
+              {t.common.noImage}
             </div>
           )}
 
           <div className="absolute left-3 top-3 rounded-full bg-violet-red px-3 py-1 text-[11px] font-semibold text-white">
-            FLASH DEAL
+            {t.product.flashDeal}
           </div>
 
           {typeof quantity === "number" && !inStock && (
             <div className="absolute right-3 top-3 rounded-full bg-onyx px-3 py-1 text-[11px] font-semibold text-white">
-              SOLD OUT
+              {t.product.soldOut}
             </div>
           )}
         </div>
@@ -127,7 +130,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
           <div>
             <span className="text-lg font-bold text-foreground">{getPriceLabel(product)}</span>
             {typeof quantity === "number" && inStock && (
-              <p className="text-xs text-emerald-700">{quantity} szt. dostępnych</p>
+              <p className="text-xs text-emerald-700">{quantity} {t.product.available}</p>
             )}
           </div>
 
@@ -138,7 +141,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
               disabled={adding || !inStock}
               className="inline-flex items-center rounded-full bg-lime-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-lime-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {adding ? "Dodaję..." : "Dodaj do koszyka"}
+              {adding ? t.product.adding : t.product.addToCart}
             </button>
 
             <Link
@@ -146,7 +149,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
               onClick={handleNavigateToDetails}
               className="inline-flex items-center rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground transition hover:border-accent hover:text-accent"
             >
-              Zobacz
+              {t.product.see}
             </Link>
           </div>
         </div>

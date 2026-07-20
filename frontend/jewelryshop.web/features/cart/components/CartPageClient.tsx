@@ -8,8 +8,10 @@ import { CartEmptyState } from "@/features/cart/components/CartEmptyState";
 import { CartItem } from "@/features/cart/components/CartItem";
 import { CartSummary } from "@/features/cart/components/CartSummary";
 import { useCart } from "@/features/cart/hooks/useCart";
+import { useI18n } from "@/lib/i18n/I18Provider";
 
 export function CartPageClient() {
+  const { t } = useI18n();
   const { cart, validation, isLoading, message, issuesByVariant, updateQuantity, removeItem, checkout } = useCart();
 
   return (
@@ -18,9 +20,9 @@ export function CartPageClient() {
         <div className="pointer-events-none absolute inset-0 bg-leaf-pattern bg-repeat opacity-50 [background-size:240px_240px]" />
         <div className="pointer-events-none absolute inset-0 bg-rain-sheen opacity-35 animate-rain-drift" />
         <div className="relative flex flex-wrap items-center justify-between gap-3 p-6 sm:p-7">
-          <h1 className="text-3xl font-semibold text-foreground sm:text-4xl">Twój koszyk</h1>
+          <h1 className="text-3xl font-semibold text-foreground sm:text-4xl">{t.cart.title}</h1>
           <Link href="/products" className="text-sm font-medium text-lime-700 hover:text-lime-800">
-            + Dodaj więcej produktów
+            + {t.cart.addMore}
           </Link>
         </div>
       </div>
@@ -28,7 +30,7 @@ export function CartPageClient() {
       {message && <CartAlert message={message} />}
 
       {isLoading ? (
-        <Card className="rounded-3xl border border-border bg-card p-8 text-muted-foreground shadow-card">Ładowanie koszyka...</Card>
+        <Card className="rounded-3xl border border-border bg-card p-8 text-muted-foreground shadow-card">{t.cart.loading}</Card>
       ) : !cart || cart.isEmpty ? (
         <CartEmptyState />
       ) : (

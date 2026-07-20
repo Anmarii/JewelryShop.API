@@ -9,12 +9,14 @@ import { ShoppingBag } from "lucide-react";
 import { getCurrentCart, type Cart } from "@/features/cart/api";
 import { CART_UPDATED_EVENT, type CartUpdatedDetail } from "@/lib/cart/events";
 import { formatMoney } from "@/lib/format/money";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Props = {
   showPreview?: boolean;
 };
 
 export function CartNavLink({ showPreview = true }: Props) {
+  const {t} = useI18n();
   const pathname = usePathname();
   const [cart, setCart] = useState<Cart | null>(null);
   const [open, setOpen] = useState(false);
@@ -98,7 +100,7 @@ export function CartNavLink({ showPreview = true }: Props) {
         className="relative inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"
       >
       <ShoppingBag className="h-4 w-4"/>
-        <span>Koszyk</span>
+        <span>{t.common.cart}</span>
 
         <span className="relative inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-border bg-gold px-2 text-xs font-semibold text-gold-foreground shadow-soft">
           {qty}
@@ -116,12 +118,12 @@ export function CartNavLink({ showPreview = true }: Props) {
             onMouseLeave={closePreviewWithDelay}
           >
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm font-semibold text-foreground">Twój koszyk</p>
-              <span className="text-xs text-muted-foreground">{qty} szt.</span>
+              <p className="text-sm font-semibold text-foreground">{t.cart.title}</p>
+              <span className="text-xs text-muted-foreground">{qty} {t.cart.itemsSuffix}</span>
             </div>
 
             {previewItems.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Koszyk jest pusty.</p>
+              <p className="text-sm text-muted-foreground">{t.cart.empty}</p>
             ) : (
               <div className="space-y-2">
                 {previewItems.map((item) => {
@@ -132,27 +134,27 @@ export function CartNavLink({ showPreview = true }: Props) {
                         {item.mainImageUrl ? (
                           <Image
                             src={item.mainImageUrl}
-                            alt={item.productName ?? "Produkt"}
+                            alt={item.productName ?? t.common.product}
                             fill
                             unoptimized
                             sizes="56px"
                             className="object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[10px] text-muted-foreground">Brak zdjęcia</div>
+                          <div className="flex h-full w-full items-center justify-center text-[10px] text-muted-foreground">{t.common.noImage}</div>
                         )}
                       </div>
 
                       <div className="min-w-0 flex-1">
                         {item.productSlug ? (
                           <Link href={`/products/${item.productSlug}`} className="line-clamp-1 text-sm font-medium text-foreground hover:underline">
-                            {item.productName ?? "Produkt"}
+                            {item.productName ?? t.common.product}
                           </Link>
                         ) : (
-                          <div className="line-clamp-1 text-sm font-medium text-foreground">{item.productName ?? "Produkt"}</div>
+                          <div className="line-clamp-1 text-sm font-medium text-foreground">{item.productName ?? t.common.product}</div>
                         )}
                         <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                          <span>Ilość: {item.quantity}</span>
+                          <span>{t.common.quantity} {item.quantity}</span>
                           <span className="font-semibold text-foreground">{formatMoney(lineTotal)}</span>
                         </div>
                       </div>
@@ -161,23 +163,23 @@ export function CartNavLink({ showPreview = true }: Props) {
                 })}
 
                 {cart && cart.items.length > previewItems.length && (
-                  <p className="text-xs text-muted-foreground">+ {cart.items.length - previewItems.length} więcej produktów</p>
+                  <p className="text-xs text-muted-foreground">+ {cart.items.length - previewItems.length} {t.cart.more}</p>
                 )}
               </div>
             )}
 
             <div className="mt-4 border-t border-border pt-3">
               <div className="mb-3 flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Suma</span>
+                <span className="text-muted-foreground">{t.common.total}</span>
                 <span className="font-semibold text-foreground">{formatMoney(cart?.total ?? 0)}</span>
               </div>
 
               <div className="flex gap-2">
                 <Link href="/cart" className="flex-1 rounded-full border border-border px-3 py-2 text-center text-xs font-semibold text-foreground hover:bg-muted">
-                  Zobacz koszyk
+                  {t.cart.viewCart}
                 </Link>
                 <Link href="/checkout" className="flex-1 rounded-full bg-accent px-3 py-2 text-center text-xs font-semibold text-accent-foreground hover:bg-accent/90">
-                  Do kasy
+                  {t.cart.checkout}
                 </Link>
               </div>
             </div>

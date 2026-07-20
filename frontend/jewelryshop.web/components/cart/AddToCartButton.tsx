@@ -4,13 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getCurrentCart  } from "@/features/cart/api";
 import { addToCart, isCartConflictError } from "@/lib/cart/cartActions";
-
+import { useI18n } from "@/lib/i18n/I18nProvider";
+ 
 type Props = {
   productVariantId?: string;
   availableQuantity: number;
 };
 
 export function AddToCartButton({ productVariantId, availableQuantity }: Props) {
+  const { t} = useI18n();
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -21,13 +23,13 @@ export function AddToCartButton({ productVariantId, availableQuantity }: Props) 
   const disabledByStock = isOutOfStock || reachedCartLimit;
 
   const buttonLabel = useMemo(() => {
-    if (!productVariantId) return "Wybierz wariant";
-    if (isOutOfStock) return "Brak w magazynie";
-    if (reachedCartLimit) return "Maks. ilość w koszyku";
-    if (loading) return "Dodaję...";
+  if (!productVariantId) return t.product.chooseVariant;
+    if (isOutOfStock) return t.product.noStock;
+    if (reachedCartLimit) return t.product.maxInCart;
+    if (loading) return t.product.adding;
 
-    return "Dodaj do koszyka";
-  }, [isOutOfStock, loading, productVariantId, reachedCartLimit]);
+   return t.product.addToCart;
+  }, [isOutOfStock, loading, productVariantId, reachedCartLimit, t.product.addToCart, t.product.adding, t.product.chooseVariant, t.product.maxInCart, t.product.noStock]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,14 +72,14 @@ export function AddToCartButton({ productVariantId, availableQuantity }: Props) 
         const maxAdditional = e.maxAdditional ?? 0;
         if (maxAdditional === 0) {
          
-          setMsg("Brak w magazynie lub osiągnięto maksymalną ilość w koszyku.");
+          setMsg(t.product.conflictNone);
         } else {
-          setMsg(`Możesz dodać jeszcze maksymalnie: ${maxAdditional}`);
+          setMsg(`${t.product.maxAdditional} ${maxAdditional}`);
         }
         return;
       }
 
-      setMsg("Nie udało się dodać do koszyka.");
+      setMsg(t.product.addError);
     } finally {
       setLoading(false);
     }
