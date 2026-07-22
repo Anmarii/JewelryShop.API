@@ -13,8 +13,11 @@ import { createProduct } from "@/features/catalog/api";
 export default function NewProductPage() {
   const router = useRouter();
   const [name, setName] = useState("");
+  const [nameDe, setNameDe] = useState("");
   const [description, setDescription] = useState("");
+  const [descriptionDe, setDescriptionDe] = useState("");
   const [metaDescription, setMetaDescription] = useState("");
+  const [metaDescriptionDe, setMetaDescriptionDe] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -27,8 +30,11 @@ export default function NewProductPage() {
     try {
       const created = await createProduct({
         name,
+        nameDe,
         description,
+        descriptionDe,
         metaDescription,
+        metaDescriptionDe,
         isActive,
       });
 
@@ -64,21 +70,38 @@ export default function NewProductPage() {
         <form className="space-y-4" onSubmit={onSubmit}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
-              placeholder="Name"
+              placeholder="Nazwa (PL)"
               value={name}
               onChange={(event) => setName(event.target.value)}
               required
             />
             <Input
-              placeholder="MetaDescription"
+               placeholder="Nazwa (DE)"
+              value={nameDe}
+              onChange={(event) => setNameDe(event.target.value)}
+            />
+            <Input
+              placeholder="Meta description (PL)"
               value={metaDescription}
               onChange={(event) => setMetaDescription(event.target.value)}
             />
+            <Input
+              placeholder="Meta description (DE)"
+              value={metaDescriptionDe}
+              onChange={(event) => setMetaDescriptionDe(event.target.value)}
+            />
             <div className="sm:col-span-2">
               <Input
-                placeholder="Description"
+                placeholder="Opis (PL)"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Input
+                placeholder="Opis (DE)"
+                value={descriptionDe}
+                onChange={(event) => setDescriptionDe(event.target.value)}
               />
             </div>
           </div>

@@ -36,9 +36,16 @@ namespace JewelryShop.API.Data
         {
             base.OnModelCreating(modelBuilder);
 
-            modelBuilder.Entity<Product>()
-                .HasIndex(p => p.Slug)
-                .IsUnique();
+            modelBuilder.Entity<Product>(b =>
+            {
+                b.HasIndex(p => p.Slug).IsUnique();
+                b.Property(p => p.Name).HasMaxLength(200).IsRequired();
+                b.Property(p => p.NameDe).HasMaxLength(200);
+                b.Property(p => p.Description).HasMaxLength(4000);
+                b.Property(p => p.DescriptionDe).HasMaxLength(4000);
+                b.Property(p => p.MetaDescription).HasMaxLength(320);
+                b.Property(p => p.MetaDescriptionDe).HasMaxLength(320);
+            });
 
             modelBuilder.Entity<ProductCollection>(b =>
             {

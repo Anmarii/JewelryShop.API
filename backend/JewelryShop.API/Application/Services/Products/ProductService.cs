@@ -48,8 +48,10 @@ public class ProductService : IProductService
             {
                 p.Id,
                 p.Name,
+                p.NameDe,
                 p.Slug,
                 p.Description,
+                p.DescriptionDe,
 
                 VariantsCount = p.Variants.Count(),
                 MinPrice = p.Variants.Select(v => (decimal?)v.Price).Min() ?? 0m,
@@ -71,10 +73,12 @@ public class ProductService : IProductService
         {
             Id = p.Id,
             Name = p.Name,
+            NameDe = p.NameDe,
             Slug = p.Slug,
             Description = p.Description,
+            DescriptionDe = p.DescriptionDe,
             VariantsCount = p.VariantsCount,
-            HasVariants = p.VariantsCount > 1,
+            HasVariants = p.VariantsCount > 0,
             MinPrice = p.MinPrice,
             MaxPrice = p.MaxPrice,
             TotalQuantity = p.TotalQuantity,
@@ -470,9 +474,12 @@ public class ProductService : IProductService
         var product = new Product
         {
             Name = request.Name.Trim(),
+            NameDe = request.NameDe.Trim(),
             Slug = slug,
             Description = request.Description?.Trim(),
+            DescriptionDe = request.DescriptionDe?.Trim(),
             MetaDescription = request.MetaDescription?.Trim(),
+            MetaDescriptionDe = request.MetaDescriptionDe?.Trim(),
             IsActive = request.IsActive
         };
 
@@ -483,9 +490,12 @@ public class ProductService : IProductService
         {
             Id = product.Id,
             Name = product.Name,
+            NameDe = product.NameDe,
             Slug = product.Slug,
             Description = product.Description,
+            DescriptionDe = product.DescriptionDe,
             MetaDescription = product.MetaDescription,
+            MetaDescriptionDe = product.MetaDescriptionDe,
             IsActive = product.IsActive
         };
     }
@@ -544,8 +554,11 @@ public class ProductService : IProductService
         var nameChanged = !string.Equals(product.Name, newName, StringComparison.Ordinal);
 
         product.Name = newName;
+        product.NameDe = request.NameDe?.Trim();
         product.Description = request.Description?.Trim();
+        product.DescriptionDe = request.DescriptionDe?.Trim();
         product.MetaDescription = request.MetaDescription?.Trim();
+        product.MetaDescriptionDe = request.MetaDescriptionDe?.Trim();
         product.IsActive = request.IsActive;
         product.UpdatedAt = DateTime.UtcNow;
 
@@ -564,9 +577,10 @@ public class ProductService : IProductService
     // =========================
     public async Task<ProductVariantResponse?> CreateVariantAsync(Guid productId, CreateProductVariantRequest request)
     {
+        var existingVariants = await _db.ProductVariants.CountAsync(v => v.ProductId == productId);
         var productExists = await _db.Products.AnyAsync(p => p.Id == productId);
         if (!productExists) return null;
-
+        if (existingVariants >= 1) throw new InvalidOperationException("Product can have only one variant.");
         var sku = $"SKU-{Guid.NewGuid():N}".ToUpperInvariant();
 
         var skuExists = await _db.ProductVariants.AnyAsync(v => v.Sku == sku);
@@ -712,6 +726,30 @@ public class ProductService : IProductService
             Quantity = variant.InventoryItem.Quantity
         };
     }
+    public async Task<bool> DeleteProductAsync(Guid id)
+    {
+        var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == id);
+        if (product is null) return false;
+
+        _db.Products.Remove(product);
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> DeleteVariantAsync(Guid variantId)
+    {
+        var variant = await _db.ProductVariants
+            .Include(v => v.InventoryItem)
+            .FirstOrDefaultAsync(v => v.Id == variantId);
+        if (variant is null) return false;
+
+        if (variant.InventoryItem is not null)
+            _db.InventoryItems.Remove(variant.InventoryItem);
+
+        _db.ProductVariants.Remove(variant);
+        await _db.SaveChangesAsync();
+        return true;
+    }
 
     // =========================
     // HELPERS
@@ -753,9 +791,12 @@ public class ProductService : IProductService
         {
             Id = product.Id,
             Name = product.Name,
+            NameDe = product.NameDe,
             Slug = product.Slug,
             Description = product.Description,
+            DescriptionDe = product.DescriptionDe,
             MetaDescription = product.MetaDescription,
+            MetaDescriptionDe = product.MetaDescriptionDe,
             IsActive = product.IsActive,
             Images = product.Images
                 .OrderByDescending(i => i.IsMain)

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { use, useState } from "react";
+import { useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Card } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { formatMoney } from "@/lib/format/money";
 import { getProductBySlug , type ProductListItem } from "@/features/catalog/api";
 import { emitCartUpdated } from "@/lib/cart/events";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { getLocalizedProduct } from "@/features/catalog/localizedProduct";
 
 const STORAGE_SCROLL_KEY = "products-scroll-y";
 const STORAGE_PRODUCT_KEY = "products-last-clicked";
@@ -29,7 +30,8 @@ function getPriceLabel(p: ProductListItem) {
 
 export function ProductCard({ product }: { product: ProductListItem })
  {
-  const {t} = useI18n();
+  const { locale, t } = useI18n();
+  const localizedProduct = getLocalizedProduct(product, locale);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [adding, setAdding] = useState(false);
@@ -94,7 +96,7 @@ export function ProductCard({ product }: { product: ProductListItem })
           {product.mainImageUrl ? (
             <Image
               src={product.mainImageUrl}
-              alt={product.name}
+              alt={localizedProduct.name}
               fill
               unoptimized
               sizes="(max-width: 768px) 100vw, 25vw"
@@ -120,10 +122,10 @@ export function ProductCard({ product }: { product: ProductListItem })
 
       <div className="flex flex-1 flex-col gap-2 p-4">
         <p className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{product.slug}</p>
-        <h3 className="line-clamp-2 text-base font-semibold text-foreground">{product.name}</h3>
+        <h3 className="line-clamp-2 text-base font-semibold text-foreground">{localizedProduct.name}</h3>
 
         {product.description && (
-          <p className="line-clamp-2 text-sm text-muted-foreground">{product.description}</p>
+          <p className="line-clamp-2 text-sm text-muted-foreground">{localizedProduct.description}</p>
         )}
 
         <div className="mt-auto flex items-end justify-between gap-3 pt-2">

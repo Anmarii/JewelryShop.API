@@ -23,8 +23,11 @@ export default function AdminProductEditPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [form, setForm] = useState<UpdateProductRequest>({
     name: "",
+    nameDe: "",
     description: "",
+    descriptionDe: "",
     metaDescription: "",
+    metaDescriptionDe: "",
     isActive: false,
   });
 
@@ -35,8 +38,11 @@ export default function AdminProductEditPage() {
         setProduct(dto);
         setForm({
           name: dto.name,
+          nameDe: dto.nameDe ?? "",
           description: dto.description ?? "",
+          descriptionDe: dto.descriptionDe ?? "",
           metaDescription: dto.metaDescription ?? "",
+          metaDescriptionDe: dto.metaDescriptionDe ?? "",
           isActive: dto.isActive,
         });
       })
@@ -69,8 +75,11 @@ export default function AdminProductEditPage() {
       setProduct(updated);
       setForm({
         name: updated.name,
+        nameDe: updated.nameDe ?? "",
         description: updated.description ?? "",
+        descriptionDe: updated.descriptionDe ?? "",
         metaDescription: updated.metaDescription ?? "",
+        metaDescriptionDe: updated.metaDescriptionDe ?? "",
         isActive: updated.isActive,
       });
       setMessage("Produkt został zapisany.");
@@ -95,9 +104,12 @@ export default function AdminProductEditPage() {
 
       <Card className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
         <h3 className="text-lg font-semibold text-zinc-900">Dane produktu</h3>
-        <Input value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} placeholder="Nazwa produktu" />
-        <Input value={form.description ?? ""} onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))} placeholder="Opis" />
-        <Input value={form.metaDescription ?? ""} onChange={(e) => setForm((prev) => ({ ...prev, metaDescription: e.target.value }))} placeholder="Meta description" />
+         <Input value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} placeholder="Nazwa produktu (PL)" />
+        <Input value={form.nameDe ?? ""} onChange={(e) => setForm((prev) => ({ ...prev, nameDe: e.target.value }))} placeholder="Nazwa produktu (DE)" />
+        <Input value={form.description ?? ""} onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))} placeholder="Opis (PL)" />
+        <Input value={form.descriptionDe ?? ""} onChange={(e) => setForm((prev) => ({ ...prev, descriptionDe: e.target.value }))} placeholder="Opis (DE)" />
+        <Input value={form.metaDescription ?? ""} onChange={(e) => setForm((prev) => ({ ...prev, metaDescription: e.target.value }))} placeholder="Meta description (PL)" />
+        <Input value={form.metaDescriptionDe ?? ""} onChange={(e) => setForm((prev) => ({ ...prev, metaDescriptionDe: e.target.value }))} placeholder="Meta description (DE)" />
 
         <label className="flex items-center gap-2 text-sm text-zinc-700">
           <input

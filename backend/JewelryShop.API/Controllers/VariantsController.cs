@@ -38,5 +38,12 @@ public class VariantsController : ControllerBase
 
         return Ok(updated);
     }
+    [HttpDelete("{variantId:guid}")]
+    [Authorize(Roles = AuthRoles.Admin)]
+    public async Task<IActionResult> DeleteVariant(Guid variantId)
+    {
+        var deleted = await _productService.DeleteVariantAsync(variantId);
+        return deleted ? NoContent() : NotFound(new { message = "Variant not found." });
+    }
 }
 

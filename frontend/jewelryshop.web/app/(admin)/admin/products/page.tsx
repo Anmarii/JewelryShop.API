@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
-import { getProducts, ProductListItem } from "@/features/catalog/api";
+import { deleteAdminProduct, getProducts, ProductListItem } from "@/features/catalog/api";
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<ProductListItem[]>([]);
@@ -50,6 +50,13 @@ export default function AdminProductsPage() {
   }, [page]);
 
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+   async function removeProduct(product: ProductListItem) {
+    if (!confirm(`Usunąć produkt "${product.name}"? Tej operacji nie można cofnąć.`)) return;
+    await deleteAdminProduct(product.id);
+    setProducts((items) => items.filter((item) => item.id !== product.id));
+    setTotalItems((count) => Math.max(0, count - 1));
+  }
+
 
   return (
     <section className="space-y-6">
@@ -76,8 +83,12 @@ export default function AdminProductsPage() {
             </Card>
           ) : null}
 
+          <Card className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+            <div className="grid grid-cols-[1.2fr_1fr_130px_190px] gap-3 border-b border-zinc-200 bg-zinc-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              <span>Produkt</span><span>Wariant</span><span>Stan</span><span>Akcje</span>
+            </div>
           {products.map((product) => (
-            <Card key={product.id} className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
+            <div key={product.id} className="grid grid-cols-[1.2fr_1fr_130px_190px] gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0">
               <div className="grid gap-2 md:grid-cols-[1.2fr_1fr_auto] md:items-center">
                 <div>
                   <div className="font-semibold text-zinc-900">{product.name}</div>
@@ -91,12 +102,15 @@ export default function AdminProductsPage() {
                   </span>
                 </div>
 
-                <Link href={`/admin/products/${product.id}`} className="text-sm font-medium text-lime-700 hover:text-lime-800">
-                  Edytuj →
-                </Link>
+                <div className="flex gap-2">
+                  <Link href={`/admin/products/${product.id}/edit`} className="text-sm font-medium text-lime-700 hover:text-lime-800">Edytuj</Link>
+                  <Link href={`/admin/products/${product.id}/variants`} className="text-sm font-medium text-zinc-700 hover:text-zinc-900">Wariant</Link>
+                  <button type="button" onClick={() => void removeProduct(product)} className="text-sm font-medium text-red-600 hover:text-red-700">Usuń</button>
+                </div>
               </div>
-            </Card>
+            </div>
           ))}
+          </Card>
 
           <Card className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">

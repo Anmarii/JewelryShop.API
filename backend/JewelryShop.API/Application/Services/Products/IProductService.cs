@@ -37,5 +37,8 @@ public interface IProductService
 
     Task<ProductVariantResponse?> CreateVariantAsync(Guid productId, CreateProductVariantRequest request);
     Task<ProductVariantResponse?> UpdateVariantAsync(Guid variantId, UpdateProductVariantRequest request);
+
     Task<ProductVariantResponse?> UpdateInventoryAsync(Guid variantId, UpdateInventoryRequest request);
+    Task<bool> DeleteProductAsync(Guid id);
+    Task<bool> DeleteVariantAsync(Guid VariantId);
 }

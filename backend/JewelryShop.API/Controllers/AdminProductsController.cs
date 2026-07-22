@@ -37,4 +37,10 @@ public class AdminProductsController : ControllerBase
 
         return Ok(updated);
     }
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var deleted = await _productService.DeleteProductAsync(id);
+        return deleted ? NoContent() : NotFound();
+    }
 }

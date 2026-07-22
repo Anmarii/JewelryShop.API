@@ -6,14 +6,16 @@ import { formatMoney } from "@/lib/format/money";
 
 import { VariantSelector } from "@/components/product/VariantSelector";
 import { AddToCartButton } from "@/components/cart/AddToCartButton";
-import { useI18n } from "@/lib/i18n/I18nProvider"; 
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import { getLocalizedProduct } from "@/features/catalog/localizedProduct";
 
 type Props = {
   product: ProductDetails;
 };
 
 export function ProductDetailsClient({ product }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const localizedProduct = getLocalizedProduct(product, locale);
   const variants = useMemo(() => product.variants ?? [], [product.variants]);
 
   const defaultVariant = useMemo<ProductVariant | undefined>(() => variants[0], [variants]);
@@ -59,10 +61,10 @@ export function ProductDetailsClient({ product }: Props) {
             )}
           </div>
 
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">{product.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">{localizedProduct.name}</h1>
 
-          {product.description && (
-            <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
+          {localizedProduct.description && (
+            <p className="text-sm leading-relaxed text-muted-foreground">{localizedProduct.description}</p>
           )}
 
           <div className="flex items-end justify-between gap-4">

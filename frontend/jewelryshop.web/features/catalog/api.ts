@@ -18,8 +18,10 @@ function catalogFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 export type ProductListItem = {
   id: string;
   name: string;
+  nameDe: string;
   slug: string;
   description: string | null;
+  descriptionDe: string | null;
   mainImageUrl: string | null;
   price?: number;
   minPrice?: number;
@@ -44,6 +46,7 @@ export type ProductVariant = {
 export type ProductDetails = ProductListItem & {
   isActive: boolean;
   metaDescription?: string | null;
+  metaDescriptionDe?: string | null;
   imageUrls: string[];
   variants: ProductVariant[];
   quantity: number;
@@ -51,14 +54,18 @@ export type ProductDetails = ProductListItem & {
 
 export type CreateProductRequest = {
   name: string;
+  nameDe: string;
   description?: string;
+  descriptionDe?: string;
   metaDescription?: string;
+  metaDescriptionDe?: string;
   isActive: boolean;
 };
 
 export type CreateProductResponse = {
   id: string;
   name: string;
+  nameDe?: string;
   slug: string;
   description: string | null;
   metaDescription: string | null;
@@ -76,6 +83,7 @@ export type CreateProductVariantRequest = {
 export type CollectionListItem = {
   id: string;
   name: string;
+  nameDe?: string;
   slug: string;
   description?: string | null;
   sortOrder?: number;
@@ -84,6 +92,7 @@ export type CollectionListItem = {
 export type AdminCollectionListItemDto = {
   id: string;
   name: string;
+  nameDe?: string;
   slug: string;
   description?: string | null;
   sortOrder: number;
@@ -93,6 +102,7 @@ export type AdminCollectionListItemDto = {
 export type CollectionDetailsDto = {
   id: string;
   name: string;
+  nameDe?: string;
   slug: string;
   description?: string | null;
   heroTitle?: string | null;
@@ -161,7 +171,9 @@ export async function getAdminProductById(id: string) {
 export type UpdateProductRequest = {
   name: string;
   description?: string | null;
+  descriptionDe?: string | null;
   metaDescription?: string | null;
+  metaDescriptionDe?: string | null;
   isActive: boolean;
 };
 
@@ -203,3 +215,16 @@ export async function updateAdminCollection(id: string, payload: UpdateCollectio
     body: JSON.stringify(payload),
   });
 }
+export async function updateProductVariant(variantId: string, payload: UpdateProductVariantRequest) {
+  return catalogFetch<ProductVariant>(`/api/variants/${variantId}`, { method: "PUT", body: JSON.stringify(payload) });
+}
+
+export async function deleteProductVariant(variantId: string) {
+  return catalogFetch<void>(`/api/variants/${variantId}`, { method: "DELETE" });
+}
+
+export async function deleteAdminProduct(id: string) {
+  return catalogFetch<void>(`/api/admin/products/${id}`, { method: "DELETE" });
+}
+
+export type UpdateProductVariantRequest = CreateProductVariantRequest & { sku?: string | null };
