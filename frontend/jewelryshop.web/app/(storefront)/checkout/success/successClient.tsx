@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getOrderById, getPublicOrderByToken } from "@/features/orders/api";
 import type { OrderDetailsDto } from "@/features/orders/types";
 import { normalizeOrderStatus } from "@/lib/orders/normalizeStatus";
@@ -52,24 +52,18 @@ export default function SuccessClient({
   const [didCleanup, setDidCleanup] = useState(false);
   const timeoutRef = useRef<number | null>(null);
 
-  const orderHref = useMemo(() => {
-    return `/orders/${orderId}${accessToken ? `?token=${encodeURIComponent(accessToken)}` : ""}`;
-  }, [orderId, accessToken]);
+  const orderHref = `/orders/${orderId}${accessToken ? `?token=${encodeURIComponent(accessToken)}` : ""}`;
 
-  const registerHref = useMemo(() => {
-    const qs = new URLSearchParams();
-    if (order?.customerEmail) qs.set("email", order.customerEmail);
-    if (orderId) qs.set("orderId", orderId);
-    if (accessToken) qs.set("token", accessToken);
-    return `/set-password?${qs.toString()}`;
-  }, [order?.customerEmail, orderId, accessToken]);
+  const registerParams = new URLSearchParams();
+  if (order?.customerEmail) registerParams.set("email", order.customerEmail);
+  if (orderId) registerParams.set("orderId", orderId);
+  if (accessToken) registerParams.set("token", accessToken);
+  const registerHref = `/set-password?${registerParams.toString()}`;
 
-  const loginHref = useMemo(() => {
-    const qs = new URLSearchParams();
-    if (order?.customerEmail) qs.set("email", order.customerEmail);
-    qs.set("redirect", orderHref);
-    return `/account/login?${qs.toString()}`;
-  }, [order?.customerEmail, orderHref]);
+  const loginParams = new URLSearchParams();
+  if (order?.customerEmail) loginParams.set("email", order.customerEmail);
+  loginParams.set("redirect", orderHref);
+  const loginHref = `/account/login?${loginParams.toString()}`;
 
   useEffect(() => {
     let cancelled = false;

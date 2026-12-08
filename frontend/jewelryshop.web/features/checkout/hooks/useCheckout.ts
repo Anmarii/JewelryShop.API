@@ -144,7 +144,6 @@ export function useCheckout(): UseCheckoutResult {
 
     return isShippingValid && isBillingValid;
   }, [
-    billingSameAsShipping,
     form.email,
     form.shippingMethodCode,
     hasSavedAddress,

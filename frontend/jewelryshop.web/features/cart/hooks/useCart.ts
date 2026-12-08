@@ -26,30 +26,39 @@ export function useCart(): UseCartResult {
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    setIsLoading(true);
+  const loadCart = useCallback((signal?: AbortSignal) => {
+    return Promise.all([getCurrentCart(), validateCurrentCart()])
+      .then(([cartDto, validationDto]) => {
+        if (signal?.aborted) return;
 
-    try {
-      const [cartDto, validationDto] = await Promise.all([getCurrentCart(), validateCurrentCart()]);
-      const mappedCart = mapCartDtoToViewModel(cartDto);
-      const mappedValidation = mapValidationDtoToViewModel(validationDto);
+        const mappedCart = mapCartDtoToViewModel(cartDto);
+        setCart(mappedCart);
+        setValidation(mapValidationDtoToViewModel(validationDto));
+        emitCartUpdated(mappedCart.totalQuantity);
+      })
+      .catch((error: unknown) => {
+        if (signal?.aborted) return;
 
-      setCart(mappedCart);
-      setValidation(mappedValidation);
-      emitCartUpdated(mappedCart.totalQuantity);
-    } catch (error) {
-      console.error(error);
-      setCart(null);
-      setValidation(null);
-      setMessage("Nie udało się załadować koszyka.");
-    } finally {
-      setIsLoading(false);
-    }
+        console.error(error);
+        setCart(null);
+        setValidation(null);
+        setMessage("Nie udało się załadować koszyka.");
+      })
+      .finally(() => {
+        if (!signal?.aborted) setIsLoading(false);
+      });
   }, []);
 
+  const refresh = useCallback(async () => {
+    setIsLoading(true);
+    await loadCart();
+  }, [loadCart]);
+
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    const controller = new AbortController();
+    void loadCart(controller.signal);
+    return () => controller.abort();
+  }, [loadCart]);
 
   const updateQuantity = useCallback(async (variantId: string, quantity: number) => {
     if (!Number.isFinite(quantity) || quantity < 1) return;

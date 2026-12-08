@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { restoreCartFromOrder, restoreCartFromPublicOrder } from "@/features/orders/api";
 type Props = {
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export default function CancelActions({ orderId, token }: Props) {
+  const router = useRouter();
   const [restoring, setRestoring] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +38,8 @@ export default function CancelActions({ orderId, token }: Props) {
                   await restoreCartFromOrder(orderId);
                 }
 
-                window.location.href = "/cart";
+                router.push("/cart");
+                router.refresh();
               } catch (e: unknown) {
                 setError(e instanceof Error ? e.message : "Nie udało się wrócić do koszyka tego zamówienia.");
                 setRestoring(false);

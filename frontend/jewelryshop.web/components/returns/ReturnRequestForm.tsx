@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,37 +49,26 @@ export function ReturnRequestForm({ orderId, items }: Props) {
     }, {});
   }, [validItems]);
 
-  useEffect(() => {
-    setLines((prev) => {
-      const next: Record<string, LineState> = {};
+  const [previousItems, setPreviousItems] = useState<OrderItemDto[]>();
 
-      for (const item of validItems) {
-        const itemId = item.id as string;
-        const maxReturnable = maxReturnableByItem[itemId] ?? item.quantity;
-        const previousState = prev[itemId];
-        const sanitizedQuantity = Math.max(
-          1,
-          Math.min(maxReturnable > 0 ? maxReturnable : 1, Number(previousState?.quantity || 1)),
-        );
-        next[itemId] = prev[itemId] ?? {
-          selected: false,
-          quantity: maxReturnable > 0 ? sanitizedQuantity : 1,
-          reasonCode: "Other",
-          note: "",
-        };
+  if (previousItems !== items) {
+    setPreviousItems(items);
+    const nextLines: Record<string, LineState> = {};
 
-        if (previousState) {
-          next[itemId] = {
-            ...previousState,
-            selected: maxReturnable > 0 ? previousState.selected : false,
-            quantity: maxReturnable > 0 ? sanitizedQuantity : 1,
-          };
-        }
-      }
+    for (const item of validItems) {
+      const itemId = item.id as string;
+      const maxReturnable = maxReturnableByItem[itemId];
+      const previousLine = lines[itemId];
+      nextLines[itemId] = {
+        selected: maxReturnable > 0 && (previousLine?.selected ?? false),
+        quantity: Math.max(1, Math.min(maxReturnable, previousLine?.quantity ?? 1)),
+        reasonCode: previousLine?.reasonCode ?? "Other",
+        note: previousLine?.note ?? "",
+      };
+    }
 
-      return next;
-    });
-  }, [maxReturnableByItem, validItems]);
+    setLines(nextLines);
+  }
 
   function toggleLine(orderItemId: string, selected: boolean) {
     if((maxReturnableByItem[orderItemId] ?? 0) <=0) return;

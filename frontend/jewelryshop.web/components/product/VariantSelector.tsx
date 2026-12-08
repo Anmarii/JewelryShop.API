@@ -1,31 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { ProductVariant } from "@/features/catalog/api";
 import { formatMoney } from "@/lib/format/money";
 
 type Props = {
   variants: ProductVariant[];
-  defaultVariantId?: string;
+  selectedId?: string;
   onChange?: (variant: ProductVariant) => void;
 };
 
-export function VariantSelector({ variants, defaultVariantId, onChange }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(defaultVariantId ?? null);
-
-  useEffect(() => {
-    if (!variants.length) return;
-
-    const initial =
-      variants.find((v) => v.id === defaultVariantId)?.id ?? variants[0].id;
-
-    setSelectedId(initial);
-
-    const v = variants.find((x) => x.id === initial);
-    if (v) onChange?.(v);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultVariantId, variants.length]);
-
+export function VariantSelector({ variants, selectedId, onChange }: Props) {
   if (!variants.length) {
     return <p className="text-sm text-slate-400">Brak dostępnych wariantów.</p>;
   }
@@ -39,10 +23,7 @@ export function VariantSelector({ variants, defaultVariantId, onChange }: Props)
           <button
             type="button"
             key={variant.id}
-            onClick={() => {
-              setSelectedId(variant.id);
-              onChange?.(variant);
-            }}
+            onClick={() => onChange?.(variant)}
             className={[
               "text-left rounded-2xl border px-4 py-3 text-sm transition",
               isSelected

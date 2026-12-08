@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { getOrderById, getPublicOrderByToken, cancelPublicOrder, restoreCartFromPublicOrder } from "@/features/orders/api";
 import { normalizeOrderStatus } from "@/lib/orders/normalizeStatus";
 import type { OrderDetailsDto } from "@/features/orders/types.ts";
@@ -36,6 +37,7 @@ export default function OrderClient({
   orderId: string;
   accessToken?: string;
 }) {
+  const router = useRouter();
   const [data, setData] = useState<OrderDetailsDto | null>(null);
   const [normalizedStatus, setNormalizedStatus] = useState<string>("PendingPayment");
   const resolvedToken = accessToken;
@@ -64,7 +66,7 @@ export default function OrderClient({
 
         if (!resolvedToken && e instanceof ApiError && e.status === 401) {
           const redirect = encodeURIComponent(`/orders/${orderId}`);
-          window.location.href = `/account/login?redirect=${redirect}`;
+          router.replace(`/account/login?redirect=${redirect}`);
           return;
         }
 
@@ -78,22 +80,18 @@ export default function OrderClient({
     return () => {
       cancelled = true;
     };
-  }, [orderId, resolvedToken]);
+  }, [orderId, resolvedToken, router]);
 
-  const registerHref = useMemo(() => {
-    const qs = new URLSearchParams();
-    if (data?.customerEmail) qs.set("email", data.customerEmail);
-    if (orderId) qs.set("orderId", orderId);
-    if (resolvedToken) qs.set("token", resolvedToken);
-    return `/set-password?${qs.toString()}`;
-  }, [data?.customerEmail, orderId, resolvedToken]);
+  const registerParams = new URLSearchParams();
+  if (data?.customerEmail) registerParams.set("email", data.customerEmail);
+  if (orderId) registerParams.set("orderId", orderId);
+  if (resolvedToken) registerParams.set("token", resolvedToken);
+  const registerHref = `/set-password?${registerParams.toString()}`;
 
-  const loginHref = useMemo(() => {
-    const qs = new URLSearchParams();
-    if (data?.customerEmail) qs.set("email", data.customerEmail);
-    qs.set("redirect", `/orders/${orderId}${resolvedToken ? `?token=${encodeURIComponent(resolvedToken)}` : ""}`);
-    return `/account/login?${qs.toString()}`;
-  }, [data?.customerEmail, orderId, resolvedToken]);
+  const loginParams = new URLSearchParams();
+  if (data?.customerEmail) loginParams.set("email", data.customerEmail);
+  loginParams.set("redirect", `/orders/${orderId}${resolvedToken ? `?token=${encodeURIComponent(resolvedToken)}` : ""}`);
+  const loginHref = `/account/login?${loginParams.toString()}`;
 
   return (
      <section className="mx-auto w-full max-w-7xl space-y-6 px-6 py-10">
@@ -251,7 +249,7 @@ export default function OrderClient({
                       setBusy(true);
                       try {
                         const p = await startPayment(orderId, "Stripe");
-                        window.location.href = p.redirectUrl;
+                        window.location.assign(p.redirectUrl);
                       } finally {
                         setBusy(false);
                       }
@@ -287,7 +285,8 @@ export default function OrderClient({
                       setRestoringCart(true);
                       try {
                         await restoreCartFromPublicOrder(orderId, resolvedToken);
-                        window.location.href = "/cart";
+                        router.push("/cart");
+                        router.refresh();
                       } finally {
                         setRestoringCart(false);
                       }

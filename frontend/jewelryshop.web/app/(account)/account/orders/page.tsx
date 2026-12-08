@@ -60,7 +60,7 @@ export default function OrdersPage() {
     setOrderActionErrors((prev) => { const next = { ...prev }; delete next[orderId]; return next; });
     try {
       const payment = await retryOrderPayment(orderId, "Stripe");
-      window.location.href = payment.redirectUrl;
+      window.location.assign(payment.redirectUrl);
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : "Nie udało się rozpocząć płatności.";
       setOrderActionErrors((prev) => ({ ...prev, [orderId]: message }));

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type { ProductDetails, ProductVariant } from "@/features/catalog/api";
+import { useMemo, useState } from "react";
+import type { ProductDetails } from "@/features/catalog/api";
 import { formatMoney } from "@/lib/format/money";
 
 import { VariantSelector } from "@/components/product/VariantSelector";
@@ -16,14 +16,9 @@ type Props = {
 export function ProductDetailsClient({ product }: Props) {
   const { locale, t } = useI18n();
   const localizedProduct = getLocalizedProduct(product, locale);
-  const variants = useMemo(() => product.variants ?? [], [product.variants]);
-
-  const defaultVariant = useMemo<ProductVariant | undefined>(() => variants[0], [variants]);
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | undefined>(defaultVariant);
-
-  useEffect(() => {
-    setSelectedVariant(defaultVariant);
-  }, [defaultVariant]);
+  const variants = product.variants ?? [];
+  const [selectedId, setSelectedId] = useState<string>();
+  const selectedVariant = variants.find((variant) => variant.id === selectedId) ?? variants[0];
 
   const displayPrice = useMemo(() => {
     if (selectedVariant) return formatMoney(selectedVariant.price);
@@ -114,8 +109,8 @@ export function ProductDetailsClient({ product }: Props) {
 
           <VariantSelector
             variants={variants}
-            defaultVariantId={defaultVariant?.id}
-            onChange={(v) => setSelectedVariant(v)}
+            selectedId={selectedVariant?.id}
+            onChange={(variant) => setSelectedId(variant.id)}
           />
 
           <div className="text-xs text-muted-foreground">

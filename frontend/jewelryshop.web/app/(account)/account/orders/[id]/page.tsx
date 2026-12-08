@@ -40,7 +40,19 @@ export default function AccountOrderDetailsPage() {
 
   useEffect(() => {
     if (!orderId) return;
-    load(orderId).catch((e) => setLoadError(e instanceof Error ? e.message : "Błąd pobierania zamówienia."));
+    let active = true;
+    getOrderById(orderId).then(
+      (data) => {
+        if (!active) return;
+        setOrder(data);
+        setLoadError(null);
+      },
+      (error: unknown) => {
+        if (!active) return;
+        setLoadError(error instanceof Error ? error.message : "Błąd pobierania zamówienia.");
+      },
+    );
+    return () => { active = false; };
   }, [orderId]);
 
 
@@ -93,7 +105,7 @@ const deliveredAt = order.shipments.find((s) => s.deliveredAt)?.deliveredAt;
     setActionSuccess(null);
     try {
       const payment = await retryOrderPayment(orderId, "Stripe");
-      window.location.href = payment.redirectUrl;
+      window.location.assign(payment.redirectUrl);
     } catch (e: unknown) {
       if (e instanceof ApiError && e.status === 409) {
         setActionError(e.message || "Nie można ponowić płatności, ponieważ część produktów jest niedostępna.");
