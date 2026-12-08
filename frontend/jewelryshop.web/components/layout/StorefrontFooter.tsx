@@ -29,7 +29,7 @@ export function StorefrontFooter() {
         </div>
 
         <div className="space-y-2">
-          <p className="font-medium text-foreground">{t.footer.contect}</p>
+          <p className="font-medium text-foreground">{t.footer.contact}</p>
           <p>hello@jewelryshop.pl</p>
           <p>+48 123 456 789</p>
           <p className="text-xs">{t.footer.hours}</p>

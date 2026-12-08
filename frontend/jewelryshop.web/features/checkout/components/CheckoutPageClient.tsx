@@ -61,7 +61,7 @@ export function CheckoutPageClient() {
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Input placeholder={t.checkout.fullName} disabled={shippingFieldsDisabled} value={checkout.form.shippingAddress.fullName} onChange={(e) => checkout.setShippingField("fullName", e.target.value)} />
               <Input placeholder={t.checkout.company} disabled={shippingFieldsDisabled} value={checkout.form.shippingAddress.company} onChange={(e) => checkout.setShippingField("company", e.target.value)} />
-              <Input className="sm:col-span-2" placeholder={t.checkout.address}} disabled={shippingFieldsDisabled} value={checkout.form.shippingAddress.line1} onChange={(e) => checkout.setShippingField("line1", e.target.value)} />
+              <Input className="sm:col-span-2" placeholder={t.checkout.address} disabled={shippingFieldsDisabled} value={checkout.form.shippingAddress.line1} onChange={(e) => checkout.setShippingField("line1", e.target.value)} />
               <Input placeholder={t.checkout.postal} disabled={shippingFieldsDisabled} value={checkout.form.shippingAddress.postalCode} onChange={(e) => checkout.setShippingField("postalCode", e.target.value)} />
               <Input placeholder={t.checkout.city} disabled={shippingFieldsDisabled} value={checkout.form.shippingAddress.city} onChange={(e) => checkout.setShippingField("city", e.target.value)} />
               <Input placeholder={t.checkout.country} disabled={shippingFieldsDisabled} value={checkout.form.shippingAddress.country} onChange={(e) => checkout.setShippingField("country", e.target.value)} />
@@ -128,7 +128,7 @@ export function CheckoutPageClient() {
              <aside className="space-y-4 lg:sticky lg:top-20 lg:h-fit">
               {checkout.cart && checkout.cart.items.length > 0 && (
                 <Card className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-                  <h3 className="text-lg font-semibold text-zinc-900">{t.checkout.ypurProducts}</h3>
+                  <h3 className="text-lg font-semibold text-zinc-900">{t.checkout.yourProducts}</h3>
                   <div className="mt-4 space-y-3">
                     {checkout.cart.items.map((item) => {
                       const lineTotal = item.lineTotal ?? item.lineTotalSnapshot ?? 0;
@@ -182,7 +182,7 @@ export function CheckoutPageClient() {
                 </Button>
                 <div className="mt-4 grid gap-2">
                   <Link href="/cart" className="block text-center text-sm text-zinc-500 hover:text-zinc-700">{t.checkout.backCart}</Link>
-                  <Link href="/products" className="block text-center text-sm text-zinc-500 hover:text-zinc-700">{t.checkout.backSopping}</Link>
+                  <Link href="/products" className="block text-center text-sm text-zinc-500 hover:text-zinc-700">{t.checkout.backShopping}</Link>
                 </div>
               </Card>
             </aside>

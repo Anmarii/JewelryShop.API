@@ -169,6 +169,7 @@ export async function getAdminProductById(id: string) {
 }
 
 export type UpdateProductRequest = {
+  nameDe: string;
   name: string;
   description?: string | null;
   descriptionDe?: string | null;

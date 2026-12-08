@@ -8,7 +8,7 @@ import { CartEmptyState } from "@/features/cart/components/CartEmptyState";
 import { CartItem } from "@/features/cart/components/CartItem";
 import { CartSummary } from "@/features/cart/components/CartSummary";
 import { useCart } from "@/features/cart/hooks/useCart";
-import { useI18n } from "@/lib/i18n/I18Provider";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export function CartPageClient() {
   const { t } = useI18n();
